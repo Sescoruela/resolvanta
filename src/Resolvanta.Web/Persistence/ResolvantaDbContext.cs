@@ -1,12 +1,38 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Resolvanta.Web.Identity;
 
 namespace Resolvanta.Web.Persistence;
 
 internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> options)
-    : DbContext(options)
+    : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
         modelBuilder.HasDefaultSchema("resolvanta");
+
+        modelBuilder.Entity<ClientCompany>().Property(company => company.Name).HasMaxLength(200);
+        var users = modelBuilder.Entity<ApplicationUser>();
+        users.Property(user => user.Name).HasMaxLength(200);
+        users.Property(user => user.Email).IsRequired();
+        users.Property(user => user.Status).HasConversion<string>().HasMaxLength(24);
+        users.HasIndex(user => user.NormalizedEmail).IsUnique();
+        users.HasOne(user => user.ClientCompany).WithMany().HasForeignKey(user => user.ClientCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        users.HasOne<ApplicationUser>().WithMany().HasForeignKey(user => user.InvitedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<IdentityRole<Guid>>().HasData(
+            AccountRoles.All.Select((name, index) => new IdentityRole<Guid>
+            {
+                Id = new Guid(index + 1, 0, 0, new byte[8]),
+                Name = name,
+                NormalizedName = name.ToUpperInvariant(),
+                ConcurrencyStamp = name
+            }));
     }
 }

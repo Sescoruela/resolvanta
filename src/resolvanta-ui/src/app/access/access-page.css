@@ -1,0 +1,50 @@
+main {
+  max-width: 25rem;
+  margin: clamp(2.5rem, 11vh, 7rem) auto;
+  padding-inline: 1.5rem;
+}
+
+h1 {
+  margin-block: 0.9rem 1.4rem;
+  line-height: 1.15;
+}
+
+a {
+  color: #155649;
+}
+
+form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+label {
+  font-weight: 650;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  border: 1px solid #688178;
+  border-radius: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+}
+
+button {
+  width: fit-content;
+  margin-top: 0.7rem;
+  color: white;
+  background: #17352b;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+[role='alert'] {
+  color: #8d2923;
+}

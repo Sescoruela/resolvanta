@@ -1,0 +1,35 @@
+<main>
+  <a routerLink="/">Resolvanta</a>
+  <h1>{{ view.title }}</h1>
+
+  @if (invalidLink) {
+    <p role="alert">Abre el enlace completo que recibiste por correo.</p>
+  } @else {
+    <form #accessForm="ngForm" (ngSubmit)="accessForm.valid && submit()">
+      @if (!requiresLink) {
+        <label for="email">Correo</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="256" [(ngModel)]="email" required email />
+      }
+      @if (mode !== 'recover') {
+        <label for="password">{{ requiresLink ? 'Nueva contraseña' : 'Contraseña' }}</label>
+        <input id="password" name="password" type="password" [attr.autocomplete]="requiresLink ? 'new-password' : 'current-password'" [minlength]="requiresLink ? 12 : 1" maxlength="1024" [(ngModel)]="password" required />
+        @if (requiresLink) {
+          <small>Al menos 12 caracteres, con mayúscula, minúscula, número y símbolo.</small>
+        }
+      }
+      <button type="submit" [disabled]="busy() || accessForm.invalid">{{ view.action }}</button>
+    </form>
+  }
+
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (mode === 'login') {
+    <p><a routerLink="/recuperar">He olvidado mi contraseña</a></p>
+  } @else {
+    <p><a routerLink="/acceder">Volver a acceso</a></p>
+  }
+</main>

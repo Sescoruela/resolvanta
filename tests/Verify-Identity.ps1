@@ -1,0 +1,228 @@
+#Requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+Push-Location (Split-Path -Parent $PSScriptRoot)
+$root = (Get-Location).Path
+$id = [Guid]::NewGuid().ToString('N')
+$project = "resolvanta-res07-$($id.Substring(0, 8))"
+$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$scratch = [IO.Path]::Combine($tempRoot, "resolvanta-identity-$id")
+$null = [IO.Directory]::CreateDirectory($scratch)
+$processes = [Collections.Generic.List[Diagnostics.Process]]::new()
+$composeStarted = $false
+$environment = @{
+    POSTGRES_USER = 'resolvanta'
+    POSTGRES_DB = 'resolvanta_identity'
+    POSTGRES_PASSWORD = [Guid]::NewGuid().ToString('N')
+    POSTGRES_PORT = '0'
+    MAILPIT_SMTP_PORT = '0'
+    MAILPIT_WEB_PORT = '0'
+    ASPNETCORE_ENVIRONMENT = 'Development'
+    DOTNET_ENVIRONMENT = 'Development'
+    'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' = 'None'
+    Access__KeysPath = (Join-Path $scratch 'keys')
+    Smtp__Host = '127.0.0.1'
+    Smtp__From = 'soporte@example.test'
+    Smtp__Security = 'None'
+    Smtp__Username = $null
+    Smtp__Password = $null
+}
+$previous = @{}
+
+function Set-TestEnvironment([string]$Name, [AllowNull()][string]$Value) {
+    if (-not $previous.ContainsKey($Name)) {
+        $previous[$Name] = [Environment]::GetEnvironmentVariable($Name)
+    }
+    [Environment]::SetEnvironmentVariable($Name, $Value)
+}
+
+function Invoke-Compose([string[]]$Arguments) {
+    docker compose --file (Join-Path $root 'compose.yaml') --project-name $project --profile mail @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Falló Docker Compose para el entorno de prueba.' }
+}
+
+function Get-Binding([string]$Service, [string]$Port) {
+    $binding = Invoke-Compose @('port', $Service, $Port)
+    if ($binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw "Falta el puerto local de $Service." }
+    return $Matches[1]
+}
+
+function Start-Api([string]$Name, [string]$Activation, [string]$Reset, [string]$Session) {
+    $socket = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $socket.Start()
+    $port = $socket.LocalEndpoint.Port
+    $socket.Stop()
+    $base = "http://127.0.0.1:$port"
+    Set-TestEnvironment 'Access__PublicUrl' $base
+    Set-TestEnvironment 'Access__ActivationLifetime' $Activation
+    Set-TestEnvironment 'Access__ResetLifetime' $Reset
+    Set-TestEnvironment 'Access__SessionLifetime' $Session
+    $processArgs = @{
+        FilePath = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+        ArgumentList = @('src/Resolvanta.Web/bin/Release/net10.0/Resolvanta.Web.dll', '--urls', $base)
+        WorkingDirectory = $root
+        RedirectStandardOutput = (Join-Path $scratch "$Name.stdout")
+        RedirectStandardError = (Join-Path $scratch "$Name.stderr")
+        PassThru = $true
+    }
+    if ($IsWindows) { $processArgs.WindowStyle = 'Hidden' }
+    $process = Start-Process @processArgs
+    $processes.Add($process)
+    for ($i = 0; $i -lt 40 -and -not $process.HasExited; $i++) {
+        try {
+            if ((Invoke-WebRequest "$base/healthz" -TimeoutSec 2).StatusCode -eq 200) { return $base }
+        } catch { Start-Sleep -Milliseconds 250 }
+    }
+    if ($process.HasExited) { Get-Content -LiteralPath $processArgs.RedirectStandardError | Write-Host }
+    throw "La API de prueba $Name no arrancó."
+}
+
+function Send-Request([string]$Base, [string]$Path, [Microsoft.PowerShell.Commands.WebRequestSession]$Client,
+    [int]$Expected, [hashtable]$Body, [switch]$WithoutCsrf) {
+    $headers = @{}
+    $arguments = @{ Uri = "$Base$Path"; WebSession = $Client; SkipHttpErrorCheck = $true; TimeoutSec = 20 }
+    if ($null -ne $Body) {
+        if (-not $WithoutCsrf) {
+            $null = Send-Request $Base '/api/auth/csrf' $Client 204
+            $headers['X-XSRF-TOKEN'] = $Client.Cookies.GetCookies([Uri]$Base)['XSRF-TOKEN'].Value
+        }
+        $arguments.Method = 'Post'
+        $arguments.ContentType = 'application/json'
+        $arguments.Body = $Body | ConvertTo-Json -Compress
+        $arguments.Headers = $headers
+    }
+    $response = Invoke-WebRequest @arguments
+    if ($response.StatusCode -ne $Expected) {
+        throw "${Path}: se esperaba $Expected y se recibió $($response.StatusCode)."
+    }
+    if ($response.Content -and $response.Headers['Content-Type'] -match 'json') {
+        return $response.Content | ConvertFrom-Json
+    }
+}
+
+function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [string]$Ignore) {
+    $diagnostic = 'sin mensajes'
+    for ($i = 0; $i -lt 40; $i++) {
+        $list = Invoke-RestMethod "$Mailbox/api/v1/messages"
+        $message = $list.messages | Where-Object { ($_.To | ForEach-Object { $_.Address }) -contains $Address } | Select-Object -First 1
+        $diagnostic = "mensajes=$($list.total); destinatario=$($null -ne $message)"
+        if ($message) {
+            $detail = Invoke-RestMethod "$Mailbox/api/v1/message/$($message.ID)"
+            $diagnostic += "; campos=$($detail.PSObject.Properties.Name -join ','); texto=$(([string]$detail.Text).Length); ruta=$(([string]$detail.Text).Contains($Route))"
+            if ($detail.Text -match ([regex]::Escape($Route) + '#id=([0-9a-f-]+)&token=([^\s]+)')) {
+                $token = [Uri]::UnescapeDataString($Matches[2])
+                if ($token -cne $Ignore) { return @{ id = $Matches[1]; token = $token } }
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "No llegó el correo esperado de $Route ($diagnostic)."
+}
+
+try {
+    foreach ($item in $environment.GetEnumerator()) { Set-TestEnvironment $item.Key $item.Value }
+    $composeStarted = $true
+    Invoke-Compose @('up', '--detach', '--wait', 'postgres', 'mailpit')
+    $pgPort = Get-Binding 'postgres' '5432'
+    $mailbox = 'http://127.0.0.1:' + (Get-Binding 'mailpit' '8025')
+    Set-TestEnvironment 'Smtp__Port' (Get-Binding 'mailpit' '1025')
+    Set-TestEnvironment 'ConnectionStrings__Resolvanta' "Host=127.0.0.1;Port=$pgPort;Database=$env:POSTGRES_DB;Username=$env:POSTGRES_USER;Password=$env:POSTGRES_PASSWORD"
+
+    dotnet tool restore
+    if ($LASTEXITCODE -ne 0) { throw 'Falló dotnet tool restore.' }
+    dotnet build src/Resolvanta.Web -c Release
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación.' }
+    dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la migración de la base temporal.' }
+
+    $adminEmail = 'admin@example.test'
+    $adminPassword = 'T!' + [Guid]::NewGuid().ToString('N')
+    Set-TestEnvironment 'RESOLVANTA_BOOTSTRAP_PASSWORD' $adminPassword
+    dotnet src/Resolvanta.Web/bin/Release/net10.0/Resolvanta.Web.dll bootstrap-admin $adminEmail
+    if ($LASTEXITCODE -ne 0) { throw 'Falló el alta del primer administrador.' }
+    dotnet src/Resolvanta.Web/bin/Release/net10.0/Resolvanta.Web.dll bootstrap-admin $adminEmail
+    if ($LASTEXITCODE -ne 1) { throw 'Se esperaba rechazar el alta inicial repetida.' }
+    Set-TestEnvironment 'RESOLVANTA_BOOTSTRAP_PASSWORD' $null
+
+    $base = Start-Api 'normal' '1.00:00:00' '01:00:00' '08:00:00'
+    $admin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $email = 'cliente@example.test'
+    $password = 'T!' + [Guid]::NewGuid().ToString('N')
+    $newPassword = 'T!' + [Guid]::NewGuid().ToString('N')
+    $login = @{ email = $email; password = $password }
+    Send-Request $base '/api/auth/login' $admin 400 @{ email = $adminEmail; password = $adminPassword } -WithoutCsrf
+    Send-Request $base '/api/admin/clientes' $client 401 @{ name = 'Denegado' }
+    Send-Request $base '/api/auth/login' $admin 204 @{ email = $adminEmail; password = $adminPassword }
+    $adminUser = Send-Request $base '/api/auth/session' $admin 200
+    Send-Request $base "/api/admin/usuarios/$($adminUser.id)/desactivar" $admin 409 @{}
+    $company = Send-Request $base '/api/admin/clientes' $admin 201 @{ name = 'Cliente ficticio' }
+    Send-Request $base '/api/admin/usuarios' $admin 400 @{ name = 'Incorrecto'; email = $email; roles = @('Client') }
+    Send-Request $base '/api/admin/usuarios' $admin 400 @{ name = 'Incorrecto'; email = $email; roles = @('Client','Administrator'); clientCompanyId = $company.id }
+    $invite = Send-Request $base '/api/admin/usuarios' $admin 201 @{ name = 'Usuario ficticio'; email = $email; roles = @('Client'); clientCompanyId = $company.id }
+    if (-not $invite.invitationSent) { throw 'La invitación no se envió al buzón local.' }
+    Send-Request $base '/api/auth/login' $client 401 $login
+    $activation = Read-MailToken $mailbox $email '/activar'
+    $activation.password = $password
+    Send-Request $base '/api/auth/activar' $client 204 $activation
+    Send-Request $base '/api/auth/activar' $client 400 $activation
+    Send-Request $base '/api/auth/login' $client 204 $login
+    $user = Send-Request $base '/api/auth/session' $client 200
+    if ($user.clientCompanyId -cne $company.id -or @($user.roles).Count -ne 1 -or $user.roles[0] -cne 'Client') {
+        throw 'El alcance de la cuenta cliente no coincide con la invitación.'
+    }
+    Send-Request $base '/api/admin/clientes' $client 403 @{ name = 'Denegado' }
+    Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
+    Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }
+    $reset = Read-MailToken $mailbox $email '/restablecer'
+    $reset.password = $newPassword
+    Send-Request $base '/api/auth/restablecer' $client 204 $reset
+    Send-Request $base '/api/auth/session' $client 401
+    Send-Request $base '/api/auth/restablecer' $client 400 $reset
+    Send-Request $base '/api/auth/login' $client 401 $login
+    $login.password = $newPassword
+    Send-Request $base '/api/auth/login' $client 204 $login
+    Send-Request $base '/api/auth/logout' $client 204 @{}
+    Send-Request $base '/api/auth/session' $client 401
+    Send-Request $base '/api/auth/login' $client 204 $login
+
+    $short = Start-Api 'short' '00:00:03' '00:00:03' '00:00:03'
+    $shortAdmin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $shortClient = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    Send-Request $short '/api/auth/login' $shortAdmin 204 @{ email = $adminEmail; password = $adminPassword }
+    $otherEmail = 'caduca@example.test'
+    $shortInvite = Send-Request $short '/api/admin/usuarios' $shortAdmin 201 @{ name = 'Invitación corta'; email = $otherEmail; roles = @('Employee') }
+    if (-not $shortInvite.invitationSent) { throw 'No se envió la invitación de vida corta.' }
+    $expired = Read-MailToken $mailbox $otherEmail '/activar'
+    $expired.password = $password
+    Send-Request $short '/api/auth/login' $shortClient 204 $login
+    Send-Request $short '/api/auth/session' $shortClient 200 | Out-Null
+    Send-Request $short '/api/auth/recuperar' $shortClient 202 @{ email = $email }
+    $expiredReset = Read-MailToken $mailbox $email '/restablecer' $reset.token
+    $expiredReset.password = $password
+    if ($expiredReset.token -eq $reset.token) { throw 'Falta el segundo correo de recuperación.' }
+    Start-Sleep -Seconds 4
+    Send-Request $short '/api/auth/session' $shortClient 401
+    Send-Request $short '/api/auth/activar' $shortClient 400 $expired
+    Send-Request $short '/api/auth/restablecer' $shortClient 400 $expiredReset
+    Send-Request $base "/api/admin/usuarios/$($invite.id)/desactivar" $admin 204 @{}
+    Send-Request $base '/api/auth/session' $client 401
+    Send-Request $base '/api/auth/login' $client 401 $login
+    'PASS: alta por invitación, roles, CSRF, tokens, recuperación, expiración y baja.'
+} finally {
+    foreach ($process in $processes) {
+        if (-not $process.HasExited) { Stop-Process -Id $process.Id }
+        $process.WaitForExit()
+        $process.Dispose()
+    }
+    if ($composeStarted) {
+        docker compose --file (Join-Path $root 'compose.yaml') --project-name $project --profile mail down --volumes
+        if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo retirar el entorno temporal $project." }
+    }
+    foreach ($item in $previous.GetEnumerator()) { [Environment]::SetEnvironmentVariable($item.Key, $item.Value) }
+    $actual = (Resolve-Path -LiteralPath $scratch).Path
+    if ([IO.Path]::GetDirectoryName($actual).TrimEnd([IO.Path]::DirectorySeparatorChar) -ceq $tempRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) -and
+        [IO.Path]::GetFileName($actual) -ceq "resolvanta-identity-$id") {
+        Remove-Item -LiteralPath $actual -Recurse -Force
+    }
+    Pop-Location
+}

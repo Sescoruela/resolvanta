@@ -1,22 +1,40 @@
-using Microsoft.EntityFrameworkCore;
-using Resolvanta.Web.Persistence;
+using Resolvanta.Web.Identity;
 
-var builder = WebApplication.CreateBuilder(args);
+var bootstrap = args is ["bootstrap-admin", _];
+var builder = WebApplication.CreateBuilder(bootstrap ? [] : args);
 builder.Services.AddHealthChecks();
 
 var connectionString = builder.Configuration.GetConnectionString("Resolvanta");
-if (!string.IsNullOrWhiteSpace(connectionString))
-{
-    builder.Services.AddDbContext<ResolvantaDbContext>(options => options.UseNpgsql(connectionString));
-}
+var identityEnabled = !string.IsNullOrWhiteSpace(connectionString);
+if (identityEnabled)
+    builder.AddAccountAccess(connectionString!);
 
 var app = builder.Build();
+if (bootstrap)
+{
+    if (!identityEnabled)
+    {
+        Console.Error.WriteLine("Configura la conexión a PostgreSQL antes de crear el administrador.");
+        return 1;
+    }
+
+    return await BootstrapAdmin.RunAsync(app.Services, args[1]);
+}
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+
+if (identityEnabled)
+{
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseRateLimiter();
+    app.MapAccountEndpoints();
+}
 
 app.MapHealthChecks("/healthz");
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
-app.Run();
+await app.RunAsync();
+return 0;

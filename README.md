@@ -37,6 +37,52 @@ dotnet ef database update --project src/Resolvanta.Web
 
 Cada instalación configura su propia base mediante esa variable. Ejecuta las migraciones explícitamente al preparar o actualizar la base. La portada y `/healthz` siguen disponibles sin conexión configurada.
 
+## Identidad y correo de desarrollo
+
+Prepara PostgreSQL y aplica las migraciones. Desde la raíz, ejecuta `docker compose --profile mail up -d --wait` para iniciar también el buzón de desarrollo. [Mailpit local](http://localhost:8025) recibe los mensajes de prueba.
+
+Configura la API en PowerShell antes de iniciarla. Este ejemplo usa Angular en el puerto 4200.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:Access__PublicUrl = 'http://localhost:4200'
+$env:Access__KeysPath = Join-Path (Get-Location) '.resolvanta-keys'
+$env:Smtp__Host = '127.0.0.1'
+$env:Smtp__Port = '1025'
+$env:Smtp__From = 'soporte@example.test'
+$env:Smtp__Security = 'None'
+```
+
+Crea el primer administrador con el comando local. La cuenta se prepara una vez por instalación.
+
+```powershell
+$initialPassword = Read-Host 'Contraseña inicial del administrador' -AsSecureString
+$env:RESOLVANTA_BOOTSTRAP_PASSWORD = [System.Net.NetworkCredential]::new('', $initialPassword).Password
+try {
+    dotnet run --project src/Resolvanta.Web -- bootstrap-admin admin@example.test
+} finally {
+    Remove-Item Env:RESOLVANTA_BOOTSTRAP_PASSWORD
+}
+```
+
+Arranca la API en el puerto 5080 y Angular en el 4200 con los comandos de desarrollo local. La pantalla de acceso está en `/acceder`. El comando inicial y las rutas de administración usan la base que indica `ConnectionStrings__Resolvanta`.
+
+La administración de esta fase utiliza la API. Tras iniciar sesión como administrador, cada solicitud de escritura requiere un token obtenido con `GET /api/auth/csrf` y enviado en la cabecera `X-XSRF-TOKEN` con las cookies de la sesión.
+
+| Operación | Ruta y campos JSON |
+| --- | --- |
+| Crear empresa cliente | `POST /api/admin/clientes`, campo `name` |
+| Invitar a una cuenta | `POST /api/admin/usuarios`, campos `name`, `email`, `roles` y `clientCompanyId` para cuentas cliente |
+| Reenviar activación | `POST /api/admin/usuarios/{id}/reenviar` |
+| Desactivar una cuenta | `POST /api/admin/usuarios/{id}/desactivar` |
+
+Las cuentas cliente tienen únicamente el rol `Client`. Las cuentas internas pueden reunir `Employee`, `Technician` y `Administrator`. Si el correo de invitación falla, el alta queda pendiente y el administrador puede volver a enviarlo.
+
+Los plazos configurables son `Access__ActivationLifetime` (24 horas), `Access__ResetLifetime` (1 hora) y `Access__SessionLifetime` (8 horas). En un despliegue usa `Access__PublicUrl` con HTTPS, un volumen privado y escribible para `Access__KeysPath` y SMTP con TLS. Suministra las credenciales del servidor SMTP mediante su configuración de secretos.
+
+Para repetir la prueba de integración con Docker y PowerShell 7, ejecuta `pwsh -File tests/Verify-Identity.ps1`. Usa instancias temporales de PostgreSQL y Mailpit y cuentas ficticias.
+
+
 ## Contenedor
 
 Desde la raíz, construye una imagen que incluye la interfaz y la API.

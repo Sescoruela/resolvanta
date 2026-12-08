@@ -37,6 +37,8 @@ dotnet ef database update --project src/Resolvanta.Web
 
 Cada instalación configura su propia base mediante esa variable. Ejecuta las migraciones explícitamente al preparar o actualizar la base. La portada y `/healthz` siguen disponibles sin conexión configurada.
 
+EF Core conserva su historial de migraciones en el esquema public por defecto. Si una instalación existente ya guarda ese historial en otro esquema, configura `Persistence__MigrationsHistorySchema` con su nombre antes de actualizar.
+
 ## Identidad y correo de desarrollo
 
 Prepara PostgreSQL y aplica las migraciones. Desde la raíz, ejecuta `docker compose --profile mail up -d --wait` para iniciar también el buzón de desarrollo. [Mailpit local](http://localhost:8025) recibe los mensajes de prueba.
@@ -96,6 +98,21 @@ La API requiere una sesión activa. En el alta se aplica el mismo procedimiento 
 La respuesta del alta devuelve `201`, los datos de la incidencia y su ruta en `Location`. El código `SUP-…` es único dentro de la instalación. `New` corresponde al estado Nueva. El listado devuelve `items` y `nextBefore`. Usa `nextBefore` como valor de `before` para continuar; un valor nulo indica el final.
 
 La empresa se determina con la cuenta del solicitante. El listado y el detalle se restringen a los permisos de la sesión. La vista del administrador sin permisos de contenido muestra la referencia, el estado y la empresa. La creación, paginación y separación entre empresas se comprueban con la prueba de integración documentada arriba.
+
+### Cambios de una incidencia
+
+Cada solicitud usa `POST`, requiere el token CSRF e incluye la `version` devuelta por la última lectura o escritura. Una escritura correcta devuelve la versión nueva. Si otra persona cambió la incidencia mientras la editabas, la respuesta es `409`. Vuelve a consultar la incidencia antes de decidir si aplicas el cambio.
+
+| Operación | Ruta y campos además de `version` |
+| --- | --- |
+| Asignar | `/api/incidencias/{id}/asignar` con `assigneeId` |
+| Editar una incidencia nueva | `/api/incidencias/{id}/editar` con `title` y `description` |
+| Clasificar | `/api/incidencias/{id}/prioridad` con `impact`, `urgency` y, para ajustar, `priority` y `reason` |
+| Cambiar de estado | `/api/incidencias/{id}/estado` con `status` y `detail` cuando la transición lo exige |
+
+Los valores de impacto y urgencia son `Low`, `Medium` y `High`. La prioridad efectiva admite también `Critical`. Los estados son `New`, `InProgress`, `WaitingForRequester`, `Resolved`, `Closed` y `Cancelled`. La [especificación de incidencias](docs/INCIDENCIAS-V1.md) detalla quién puede ejecutar cada acción y qué información exige.
+
+El detalle autorizado muestra la solución vigente o la solicitud de información pendiente. Los cambios y sus eventos se guardan juntos. El motivo interno y las resoluciones anteriores se conservan para el historial sin incluirse en las respuestas del portal de esta fase.
 
 ## Contenedor
 

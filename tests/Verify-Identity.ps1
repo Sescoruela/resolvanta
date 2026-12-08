@@ -125,37 +125,15 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
     throw "No llegó el correo esperado de $Route ($diagnostic)."
 }
 
+. (Join-Path $PSScriptRoot 'Verify-IncidentWorkflow.ps1')
+
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
-    $null = Send-Request $Base '/api/auth/csrf' $Client 204
-    $uri = [Uri]"$Base/api/incidencias"
-    $csrf = $Client.Cookies.GetCookies([Uri]$Base)['XSRF-TOKEN'].Value
-    $cookies = $Client.Cookies.GetCookieHeader($uri)
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.UseCookies = $false
-    $handler.UseProxy = $false
-    $http = [Net.Http.HttpClient]::new($handler)
-    $http.Timeout = [TimeSpan]::FromSeconds(15)
-    $messages = [Collections.Generic.List[Net.Http.HttpRequestMessage]]::new()
-    try {
-        $pending = foreach ($number in 1..4) {
-            $data = @{ title = "Alta simultánea $number"; description = 'Prueba ficticia de concurrencia' } | ConvertTo-Json -Compress
-            $message = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, $uri)
-            $messages.Add($message)
-            $null = $message.Headers.TryAddWithoutValidation('Cookie', $cookies)
-            $message.Headers.Add('X-XSRF-TOKEN', $csrf)
-            $message.Content = [Net.Http.StringContent]::new($data, [Text.Encoding]::UTF8, 'application/json')
-            $http.SendAsync($message)
-        }
-        foreach ($task in $pending) {
-            $response = $task.GetAwaiter().GetResult()
-            try {
-                if ([int]$response.StatusCode -ne 201) { throw 'El alta simultánea no devolvió 201.' }
-                $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
-            } finally { $response.Dispose() }
-        }
-    } finally {
-        foreach ($message in $messages) { $message.Dispose() }
-        $http.Dispose()
+    $actions = foreach ($number in 1..4) {
+        @{ Client = $Client; Body = @{ title = "Alta simultánea $number"; description = 'Prueba ficticia de concurrencia' } }
+    }
+    foreach ($result in (Send-ConcurrentPosts $Base '/api/incidencias' $actions)) {
+        if ($result.Status -ne 201) { throw 'El alta simultánea no devolvió 201.' }
+        $result.Body
     }
 }
 
@@ -187,7 +165,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falló dotnet tool restore.' }
     dotnet build src/Resolvanta.Web -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación.' }
-    dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
+    dotnet ef database update CreateIncidents --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Falló la migración de la base temporal.' }
 
     $adminEmail = 'admin@example.test'
@@ -198,6 +176,19 @@ try {
     dotnet src/Resolvanta.Web/bin/Release/net10.0/Resolvanta.Web.dll bootstrap-admin $adminEmail
     if ($LASTEXITCODE -ne 1) { throw 'Se esperaba rechazar el alta inicial repetida.' }
     Set-TestEnvironment 'RESOLVANTA_BOOTSTRAP_PASSWORD' $null
+
+    $legacyId = [Guid]::NewGuid()
+    Invoke-TestSql @"
+insert into resolvanta."Incidents" ("Id", "Title", "Description", "CreatedById", "RequesterId", "Status", "CreatedAt")
+select '$legacyId', 'Incidencia anterior', 'Contenido ficticio anterior a la migración', "Id", "Id", 'New', now()
+from resolvanta."AspNetUsers" where "NormalizedEmail" = 'ADMIN@EXAMPLE.TEST';
+"@ | Out-Null
+    dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la migración de incidencias existentes.' }
+    dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
+    $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
+    if ($history -cne '4') { throw 'El historial público no conservó las cuatro migraciones.' }
 
     $base = Start-Api 'normal' '1.00:00:00' '01:00:00' '08:00:00'
     $admin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
@@ -210,6 +201,13 @@ try {
     Send-Request $base '/api/admin/clientes' $client 401 @{ name = 'Denegado' }
     Send-Request $base '/api/auth/login' $admin 204 @{ email = $adminEmail; password = $adminPassword }
     $adminUser = Send-Request $base '/api/auth/session' $admin 200
+
+    $legacy = Send-Request $base "/api/incidencias/$legacyId" $admin 200
+    if ($legacy.id -ne $legacyId -or $legacy.code -cne 'SUP-1' -or $legacy.status -cne 'New' -or -not $legacy.version -or $legacy.assigneeId) {
+        throw 'Una incidencia anterior no mantuvo su identidad y estado al migrar.'
+    }
+    $preserved = Invoke-TestSql "select ""Title"" from resolvanta.""Incidents"" where ""Id"" = '$legacyId';"
+    if ($preserved -cne 'Incidencia anterior') { throw 'No se conservó el contenido de la incidencia existente.' }
     Send-Request $base "/api/admin/usuarios/$($adminUser.id)/desactivar" $admin 409 @{}
     $company = Send-Request $base '/api/admin/clientes' $admin 201 @{ name = 'Cliente ficticio' }
     Send-Request $base '/api/admin/usuarios' $admin 400 @{ name = 'Incorrecto'; email = $email; roles = @('Client') }
@@ -294,7 +292,7 @@ try {
     Send-Request $base "$incidentPath/$($internal.id)" $employee 200 | Out-Null
     Send-Request $base "$incidentPath/$($otherInternal.id)" $technician 200 | Out-Null
     $adminIncident = Send-Request $base "$incidentPath/$($firstIncident.id)" $admin 200
-    if (Compare-Object @('id','status','clientCompanyId','code') @($adminIncident.PSObject.Properties.Name)) {
+    if (Compare-Object @('id','status','clientCompanyId','assigneeId','version','code') @($adminIncident.PSObject.Properties.Name)) {
         throw 'La vista de asignación expuso campos de contenido.'
     }
 
@@ -320,6 +318,12 @@ try {
         throw 'PostgreSQL no generó un código único para cada incidencia.'
     }
     'PASS: alta de incidencias, código único concurrente, paginación y aislamiento.'
+
+    Verify-IncidentWorkflow @{
+        Base = $base; Mailbox = $mailbox; Admin = $admin; Client = $client; Colleague = $colleague
+        Technician = $technician; TechnicianId = $technicianUser.id; EmployeeId = $employeeUser.id
+        OtherClient = $secondClient; First = $firstIncident; Second = $secondIncident
+    }
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

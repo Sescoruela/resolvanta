@@ -11,6 +11,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
 {
     public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
     public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,8 +32,8 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         var incidents = modelBuilder.Entity<Incident>();
         incidents.Property(incident => incident.Number).UseIdentityAlwaysColumn();
         incidents.HasIndex(incident => incident.Number).IsUnique();
-        incidents.Property(incident => incident.Title).HasMaxLength(160);
-        incidents.Property(incident => incident.Description).HasMaxLength(8000);
+        incidents.Property(incident => incident.Title).HasMaxLength(Incident.TitleLimit);
+        incidents.Property(incident => incident.Description).HasMaxLength(Incident.DescriptionLimit);
         incidents.Property(incident => incident.Status).HasConversion<string>().HasMaxLength(32);
         incidents.HasIndex(incident => new { incident.ClientCompanyId, incident.Number });
         incidents.HasIndex(incident => new { incident.RequesterId, incident.Number });
@@ -41,6 +42,28 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         incidents.HasOne<ApplicationUser>().WithMany().HasForeignKey(incident => incident.CreatedById)
             .OnDelete(DeleteBehavior.Restrict);
         incidents.HasOne<ApplicationUser>().WithMany().HasForeignKey(incident => incident.RequesterId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        incidents.Property(incident => incident.Version).IsRowVersion();
+        incidents.Property(incident => incident.Impact).HasConversion<string>().HasMaxLength(16);
+        incidents.Property(incident => incident.Urgency).HasConversion<string>().HasMaxLength(16);
+        incidents.Property(incident => incident.CalculatedPriority).HasConversion<string>().HasMaxLength(16);
+        incidents.Property(incident => incident.Priority).HasConversion<string>().HasMaxLength(16);
+        incidents.Property(incident => incident.Solution).HasMaxLength(Incident.NoteLimit);
+        incidents.Property(incident => incident.PendingInformation).HasMaxLength(Incident.NoteLimit);
+        incidents.HasOne<ApplicationUser>().WithMany().HasForeignKey(incident => incident.AssigneeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var events = modelBuilder.Entity<IncidentEvent>();
+        events.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32);
+        events.Property(item => item.PreviousValues).HasColumnType("jsonb");
+        events.Property(item => item.NewValues).HasColumnType("jsonb");
+        events.Property(item => item.PublicNote).HasMaxLength(Incident.NoteLimit);
+        events.Property(item => item.InternalNote).HasMaxLength(Incident.NoteLimit);
+        events.HasIndex(item => new { item.IncidentId, item.CreatedAt });
+        events.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        events.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.ActorId)
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<IdentityRole<Guid>>().HasData(

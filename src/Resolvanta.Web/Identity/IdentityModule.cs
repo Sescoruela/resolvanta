@@ -16,7 +16,10 @@ internal static class IdentityModule
     public static void AddAccountAccess(this WebApplicationBuilder builder, string connectionString)
     {
         var services = builder.Services;
-        services.AddDbContext<ResolvantaDbContext>(options => options.UseNpgsql(connectionString));
+        var configuredHistorySchema = builder.Configuration["Persistence:MigrationsHistorySchema"];
+        var historySchema = string.IsNullOrWhiteSpace(configuredHistorySchema) ? "public" : configuredHistorySchema.Trim();
+        services.AddDbContext<ResolvantaDbContext>(options => options.UseNpgsql(connectionString,
+            provider => provider.MigrationsHistoryTable("__EFMigrationsHistory", historySchema)));
         services.AddOptions<AccessOptions>()
             .Bind(builder.Configuration.GetSection(AccessOptions.Section))
             .Validate(options => options.ActivationLifetime > TimeSpan.Zero &&

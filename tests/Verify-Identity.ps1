@@ -126,6 +126,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 }
 
 . (Join-Path $PSScriptRoot 'Verify-IncidentWorkflow.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentConversation.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -183,12 +184,23 @@ insert into resolvanta."Incidents" ("Id", "Title", "Description", "CreatedById",
 select '$legacyId', 'Incidencia anterior', 'Contenido ficticio anterior a la migración', "Id", "Id", 'New', now()
 from resolvanta."AspNetUsers" where "NormalizedEmail" = 'ADMIN@EXAMPLE.TEST';
 "@ | Out-Null
+    dotnet ef database update AddIncidentLifecycle --project src/Resolvanta.Web --configuration Release --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la migración del ciclo de vida.' }
+    Invoke-TestSql @"
+insert into resolvanta."IncidentEvents" ("Id", "IncidentId", "ActorId", "Kind", "CreatedAt", "PreviousValues", "NewValues", "IsPublic")
+select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(), jsonb_build_object('title', 'Título previo'),
+    jsonb_build_object('title', "Title"), false from resolvanta."Incidents" where "Id" = '$legacyId';
+"@ | Out-Null
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Falló la migración de incidencias existentes.' }
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '4') { throw 'El historial público no conservó las cuatro migraciones.' }
+    if ($history -cne '5') { throw 'El historial público no conservó las cinco migraciones.' }
+    $priorEvent = Invoke-TestSql @"
+select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
+"@
+    if ($priorEvent -cne 'Título previo') { throw 'Se perdió un evento de la versión anterior.' }
 
     $base = Start-Api 'normal' '1.00:00:00' '01:00:00' '08:00:00'
     $admin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
@@ -319,11 +331,13 @@ from resolvanta."AspNetUsers" where "NormalizedEmail" = 'ADMIN@EXAMPLE.TEST';
     }
     'PASS: alta de incidencias, código único concurrente, paginación y aislamiento.'
 
-    Verify-IncidentWorkflow @{
+    $incidentFixture = @{
         Base = $base; Mailbox = $mailbox; Admin = $admin; Client = $client; Colleague = $colleague
         Technician = $technician; TechnicianId = $technicianUser.id; EmployeeId = $employeeUser.id
         OtherClient = $secondClient; First = $firstIncident; Second = $secondIncident
     }
+    Verify-IncidentWorkflow $incidentFixture
+    Verify-IncidentConversation $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

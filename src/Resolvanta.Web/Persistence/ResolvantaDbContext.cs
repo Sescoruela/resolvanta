@@ -12,6 +12,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
+    public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -54,13 +55,24 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         incidents.HasOne<ApplicationUser>().WithMany().HasForeignKey(incident => incident.AssigneeId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        var comments = modelBuilder.Entity<IncidentComment>();
+        comments.Property(comment => comment.Body).HasMaxLength(Incident.NoteLimit);
+        comments.Property(comment => comment.Version).IsRowVersion();
+        comments.HasIndex(comment => new { comment.IncidentId, comment.CreatedAt, comment.Id });
+        comments.HasOne<Incident>().WithMany().HasForeignKey(comment => comment.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        comments.HasOne(comment => comment.Author).WithMany().HasForeignKey(comment => comment.AuthorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         var events = modelBuilder.Entity<IncidentEvent>();
         events.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32);
         events.Property(item => item.PreviousValues).HasColumnType("jsonb");
         events.Property(item => item.NewValues).HasColumnType("jsonb");
         events.Property(item => item.PublicNote).HasMaxLength(Incident.NoteLimit);
         events.Property(item => item.InternalNote).HasMaxLength(Incident.NoteLimit);
-        events.HasIndex(item => new { item.IncidentId, item.CreatedAt });
+        events.HasIndex(item => new { item.IncidentId, item.CreatedAt, item.Id });
+        events.HasOne<IncidentComment>().WithMany().HasForeignKey(item => item.CommentId)
+            .OnDelete(DeleteBehavior.Restrict);
         events.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
         events.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.ActorId)

@@ -114,6 +114,22 @@ Los valores de impacto y urgencia son `Low`, `Medium` y `High`. La prioridad efe
 
 El detalle autorizado muestra la solución vigente o la solicitud de información pendiente. Los cambios y sus eventos se guardan juntos. El motivo interno y las resoluciones anteriores se conservan para el historial sin incluirse en las respuestas del portal de esta fase.
 
+### Conversación e historial
+
+Estas rutas requieren una sesión con permiso sobre el contenido de la incidencia. Las escrituras requieren el token CSRF.
+
+| Operación | Ruta y parámetros |
+| --- | --- |
+| Listar comentarios | `GET /api/incidencias/{id}/comentarios` |
+| Consultar comentario | `GET /api/incidencias/{id}/comentarios/{commentId}` |
+| Publicar | `POST /api/incidencias/{id}/comentarios` con `body` y `isInternal` para notas de soporte |
+| Editar | `POST /api/incidencias/{id}/comentarios/{commentId}/editar` con `body` y la `version` del comentario |
+| Consultar historial | `GET /api/incidencias/{id}/historial` |
+
+Los dos listados están ordenados por fecha. Aceptan `limit` y `offset`, y devuelven un `nextOffset` para la siguiente página cuando hay más resultados. Cada autor puede editar su comentario durante los estados que admiten conversación. Una incidencia cerrada o cancelada admite consultas y devuelve `409` para nuevas escrituras. Tras un conflicto, vuelve a leer antes de repetir la operación.
+
+Los clientes y empleados autorizados reciben comentarios vigentes, estados y eventos públicos. Los técnicos pueden ver las notas internas, motivos y versiones anteriores. El servidor aplica este alcance antes de paginar.
+
 ## Contenedor
 
 Desde la raíz, construye una imagen que incluye la interfaz y la API.

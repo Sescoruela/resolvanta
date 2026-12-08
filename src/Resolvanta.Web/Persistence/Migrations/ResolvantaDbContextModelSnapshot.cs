@@ -395,6 +395,47 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.ToTable("Incidents", "resolvanta");
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("IncidentId", "CreatedAt", "Id");
+
+                    b.ToTable("IncidentComments", "resolvanta");
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -402,6 +443,9 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CommentId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -438,7 +482,9 @@ namespace Resolvanta.Web.Persistence.Migrations
 
                     b.HasIndex("ActorId");
 
-                    b.HasIndex("IncidentId", "CreatedAt");
+                    b.HasIndex("CommentId");
+
+                    b.HasIndex("IncidentId", "CreatedAt", "Id");
 
                     b.ToTable("IncidentEvents", "resolvanta");
                 });
@@ -534,6 +580,23 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentComment", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Identity.ApplicationUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentEvent", b =>
                 {
                     b.HasOne("Resolvanta.Web.Identity.ApplicationUser", null)
@@ -541,6 +604,11 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Incidents.IncidentComment", null)
+                        .WithMany()
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Resolvanta.Web.Incidents.Incident", null)
                         .WithMany()

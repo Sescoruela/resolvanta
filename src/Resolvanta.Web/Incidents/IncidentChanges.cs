@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Resolvanta.Web.Identity;
@@ -9,8 +8,6 @@ namespace Resolvanta.Web.Incidents;
 
 internal static class IncidentChanges
 {
-    private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
-
     public static void MapChanges(this RouteGroupBuilder group)
     {
         group.MapPost("/{id:guid}/asignar", AssignAsync);
@@ -214,29 +211,26 @@ internal static class IncidentChanges
         IncidentEventKind kind, object previous, object updated, CancellationToken cancellationToken,
         bool isPublic = false, string? publicNote = null, string? internalNote = null)
     {
-        incident.UpdatedAt = now;
+        var entry = IncidentEvent.Capture(incident.Id, actorId, now, kind, previous, updated,
+            isPublic, publicNote, internalNote);
+        return await TrySaveAsync(db, incident, entry, cancellationToken) ? Updated(incident) : Results.Conflict();
+    }
+
+    internal static async Task<bool> TrySaveAsync(ResolvantaDbContext db, Incident incident, IncidentEvent entry,
+        CancellationToken cancellationToken)
+    {
+        incident.UpdatedAt = entry.CreatedAt;
         db.Entry(incident).Property(item => item.UpdatedAt).IsModified = true;
-        db.IncidentEvents.Add(new IncidentEvent
-        {
-            IncidentId = incident.Id,
-            ActorId = actorId,
-            Kind = kind,
-            CreatedAt = now,
-            PreviousValues = JsonSerializer.Serialize(previous, AuditJson),
-            NewValues = JsonSerializer.Serialize(updated, AuditJson),
-            IsPublic = isPublic,
-            PublicNote = publicNote,
-            InternalNote = internalNote
-        });
+        db.IncidentEvents.Add(entry);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            return Updated(incident);
+            return true;
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Results.Conflict();
+            return false;
         }
     }
 

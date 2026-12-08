@@ -4,7 +4,6 @@ function Invoke-TestSql([string]$Sql) {
 }
 
 function Send-ConcurrentPosts([string]$Base, [string]$Path, [hashtable[]]$Actions) {
-    $uri = [Uri]"$Base$Path"
     $handler = [Net.Http.HttpClientHandler]::new()
     $handler.UseCookies = $false
     $handler.UseProxy = $false
@@ -13,6 +12,8 @@ function Send-ConcurrentPosts([string]$Base, [string]$Path, [hashtable[]]$Action
     $messages = [Collections.Generic.List[Net.Http.HttpRequestMessage]]::new()
     try {
         foreach ($action in $Actions) {
+            $requestPath = if ($action.Path) { $action.Path } else { $Path }
+            $uri = [Uri]"$Base$requestPath"
             $null = Send-Request $Base '/api/auth/csrf' $action.Client 204
             $message = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, $uri)
             $messages.Add($message)

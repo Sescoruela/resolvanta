@@ -27,7 +27,7 @@ Cada fila representa una tarea para Factoría. Las dependencias indican qué deb
 | ID | Prioridad / tamaño | Tarea | Depende de | Hecha cuando |
 |---|---|---|---|---|
 | RES-05 | P0 / M | Organizar módulos y añadir PostgreSQL al entorno local | RES-04 | Docker Compose levanta la base y una instalación vacía se prepara con migraciones de EF Core. La configuración admite una base exclusiva por instalación. |
-| RES-06 | P0 / M | Cerrar la matriz de permisos y las transiciones | RES-04 | Se documenta quién puede crear, asignar, editar, resolver, confirmar, cerrar, cancelar y reabrir, con condiciones y ejemplos verificables. |
+| RES-06 | P0 / M | Cerrar la [matriz de permisos y las transiciones](INCIDENCIAS-V1.md) | RES-04 | Se documenta quién puede crear, asignar, editar, resolver, confirmar, cerrar, cancelar y reabrir, con condiciones y ejemplos verificables. |
 | RES-07 | P0 / L | Identidad, clientes y activación de cuentas | RES-05, RES-06 | Un administrador crea la cuenta y asigna cliente y rol, el usuario activa el acceso y puede recuperar su contraseña. El estado de activación vive en Usuario. El alta, la baja y la caducidad de sesión tienen pruebas. |
 | RES-08 | P0 / M | Comprobar el aislamiento con datos de prueba | RES-07 | Hay usuarios internos y dos clientes ficticios. El backend decide el alcance de cada usuario y las pruebas verifican accesos permitidos y denegados. |
 | RES-09 | P1 / M | Administración de clientes, usuarios y categorías | RES-07 | El administrador puede gestionar altas, roles, activaciones y bajas desde la interfaz, conservando el historial de los registros desactivados. |
@@ -51,7 +51,7 @@ Cada fila representa una tarea para Factoría. Las dependencias indican qué deb
 | RES-17 | P1 / M | Gestión y publicación de artículos | RES-08, RES-09 | Los artículos tienen borrador, publicación, archivo y versiones. Se respeta el ámbito interno, compartido o exclusivo de un cliente, también en búsqueda y enlaces desde tickets. |
 | RES-18 | P1 / M | Buscar y sugerir artículos en el portal | RES-13, RES-17 | Antes de enviar una incidencia se muestran artículos relevantes y publicados que ese cliente puede consultar. Se puede enviar la incidencia aunque no haya sugerencias. |
 | RES-19 | P1 / M | Integración de IA en .NET y recuperación de fuentes | RES-17 | El proveedor es configurable. Se valida la compatibilidad con pgvector si se usa y se prueba que el filtrado por permisos ocurre antes de enviar contexto al modelo. |
-| RES-20 | P1 / L | Clasificación, resumen y borrador de respuesta | RES-12, RES-19 | El técnico puede revisar, editar o descartar propuestas. Las respuestas basadas en conocimiento citan fuentes versionadas. Si falta respaldo, se indica. El fallo del proveedor permite seguir trabajando y reintentar. |
+| RES-20 | P1 / L | Clasificación, resumen y borrador de respuesta | RES-12, RES-19 | Soporte puede revisar, editar o descartar propuestas. En casos sencillos cubiertos por el manual, la IA puede enviar una respuesta con revisión posterior. En los demás casos, soporte revisa antes del envío. El cierre queda a cargo del técnico. Las respuestas basadas en conocimiento citan fuentes versionadas. Si falta respaldo, se indica. El fallo del proveedor permite seguir trabajando y reintentar. |
 | RES-21 | P1 / M | Evaluar resultados de IA | RES-20 | Se prueban casos con respuesta, sin fuente y con información restringida. Se registran aceptación, correcciones, latencia y consumo para comparar resultados. |
 
 ## 4. Validación, Render y entrega
@@ -71,4 +71,4 @@ Cada fila representa una tarea para Factoría. Las dependencias indican qué deb
 - **RES-19:** proveedor, modelos, límites de consumo y uso de búsqueda vectorial.
 - **RES-23:** plan y configuración de Render, copias de seguridad y restauración.
 
-Para después de la V1 quedan la visibilidad individual y el responsable de empresa cliente, los SLA y escalados, las integraciones con correo o Teams para gestionar tickets y las acciones autónomas de IA. La certificación práctica de despliegues en AWS, Azure y GCP podrá hacerse conforme se necesiten.
+Para después de la V1 quedan la visibilidad individual y el responsable de empresa cliente, los SLA y escalados, las integraciones con correo o Teams para gestionar tickets y las acciones autónomas de IA más allá del envío directo acordado para casos sencillos. La certificación práctica de despliegues en AWS, Azure y GCP podrá hacerse conforme se necesiten.

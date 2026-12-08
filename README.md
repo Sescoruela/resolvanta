@@ -3,6 +3,8 @@
 Tu soporte, bajo control.
 Incidencias, conocimiento y asistencia de IA en tu propia infraestructura.
 
+[Roadmap de Resolvanta](docs/ROADMAP.md)
+
 ## Desarrollo local
 
 Se requiere Node.js 22.12 o posterior dentro de la serie 22 y el SDK de .NET 10.

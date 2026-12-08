@@ -83,6 +83,20 @@ Los plazos configurables son `Access__ActivationLifetime` (24 horas), `Access__R
 Para repetir la prueba de integración con Docker y PowerShell 7, ejecuta `pwsh -File tests/Verify-Identity.ps1`. Usa instancias temporales de PostgreSQL y Mailpit con dos empresas cliente ficticias y cuentas internas. Comprueba el acceso a la empresa propia, el rechazo a consultas cruzadas y los permisos de cada rol.
 
 
+## API de incidencias
+
+La API requiere una sesión activa. En el alta se aplica el mismo procedimiento CSRF que en las rutas de administración.
+
+| Operación | Ruta y parámetros |
+| --- | --- |
+| Crear | `POST /api/incidencias` con `title`, `description` y, para técnicos que crean en nombre de otra persona, `requesterId` |
+| Listar | `GET /api/incidencias` con `limit` opcional (20 por defecto, máximo 100) y `before` para continuar una página |
+| Consultar | `GET /api/incidencias/{id}` |
+
+La respuesta del alta devuelve `201`, los datos de la incidencia y su ruta en `Location`. El código `SUP-…` es único dentro de la instalación. `New` corresponde al estado Nueva. El listado devuelve `items` y `nextBefore`. Usa `nextBefore` como valor de `before` para continuar; un valor nulo indica el final.
+
+La empresa se determina con la cuenta del solicitante. El listado y el detalle se restringen a los permisos de la sesión. La vista del administrador sin permisos de contenido muestra la referencia, el estado y la empresa. La creación, paginación y separación entre empresas se comprueban con la prueba de integración documentada arriba.
+
 ## Contenedor
 
 Desde la raíz, construye una imagen que incluye la interfaz y la API.

@@ -81,7 +81,9 @@ function Send-Request([string]$Base, [string]$Path, [Microsoft.PowerShell.Comman
     $headers = @{}
     $arguments = @{ Uri = "$Base$Path"; WebSession = $Client; SkipHttpErrorCheck = $true; TimeoutSec = 20 }
     if ($null -ne $Body) {
-        if (-not $WithoutCsrf) {
+        if ($WithoutCsrf) {
+            $null = $Client.Headers.Remove('X-XSRF-TOKEN')
+        } else {
             $null = Send-Request $Base '/api/auth/csrf' $Client 204
             $headers['X-XSRF-TOKEN'] = $Client.Cookies.GetCookies([Uri]$Base)['XSRF-TOKEN'].Value
         }
@@ -92,6 +94,11 @@ function Send-Request([string]$Base, [string]$Path, [Microsoft.PowerShell.Comman
     }
     $response = Invoke-WebRequest @arguments
     if ($response.StatusCode -ne $Expected) {
+        if ($response.StatusCode -ge 500) {
+            Get-ChildItem -LiteralPath $scratch -Filter *.stdout |
+                Select-String -Pattern 'System\.InvalidOperationException|System\.NotSupportedException' |
+                ForEach-Object { ($_.Line -split ': ', 2)[0].Trim() } | Sort-Object -Unique | Write-Host
+        }
         throw "${Path}: se esperaba $Expected y se recibió $($response.StatusCode)."
     }
     if ($response.Content -and $response.Headers['Content-Type'] -match 'json') {
@@ -116,6 +123,40 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
         Start-Sleep -Milliseconds 200
     }
     throw "No llegó el correo esperado de $Route ($diagnostic)."
+}
+
+function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
+    $null = Send-Request $Base '/api/auth/csrf' $Client 204
+    $uri = [Uri]"$Base/api/incidencias"
+    $csrf = $Client.Cookies.GetCookies([Uri]$Base)['XSRF-TOKEN'].Value
+    $cookies = $Client.Cookies.GetCookieHeader($uri)
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.UseCookies = $false
+    $handler.UseProxy = $false
+    $http = [Net.Http.HttpClient]::new($handler)
+    $http.Timeout = [TimeSpan]::FromSeconds(15)
+    $messages = [Collections.Generic.List[Net.Http.HttpRequestMessage]]::new()
+    try {
+        $pending = foreach ($number in 1..4) {
+            $data = @{ title = "Alta simultánea $number"; description = 'Prueba ficticia de concurrencia' } | ConvertTo-Json -Compress
+            $message = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, $uri)
+            $messages.Add($message)
+            $null = $message.Headers.TryAddWithoutValidation('Cookie', $cookies)
+            $message.Headers.Add('X-XSRF-TOKEN', $csrf)
+            $message.Content = [Net.Http.StringContent]::new($data, [Text.Encoding]::UTF8, 'application/json')
+            $http.SendAsync($message)
+        }
+        foreach ($task in $pending) {
+            $response = $task.GetAwaiter().GetResult()
+            try {
+                if ([int]$response.StatusCode -ne 201) { throw 'El alta simultánea no devolvió 201.' }
+                $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+            } finally { $response.Dispose() }
+        }
+    } finally {
+        foreach ($message in $messages) { $message.Dispose() }
+        $http.Dispose()
+    }
 }
 
 function New-ActiveTestClient([string]$Base, [string]$Mailbox, [Microsoft.PowerShell.Commands.WebRequestSession]$Admin,
@@ -215,6 +256,70 @@ try {
     Send-Request $base $firstPath $admin 200 | Out-Null
     Send-Request $base $secondPath $admin 200 | Out-Null
     'PASS: aislamiento de empresas y ámbito de los roles internos.'
+
+    $colleague = New-ActiveTestClient $base $mailbox $admin 'companero@example.test' 'Client' $company.id
+    $otherEmployee = New-ActiveTestClient $base $mailbox $admin 'empleada2@example.test' 'Employee'
+    $employeeUser = Send-Request $base '/api/auth/session' $employee 200
+    $technicianUser = Send-Request $base '/api/auth/session' $technician 200
+    $secondUser = Send-Request $base '/api/auth/session' $secondClient 200
+    $incidentPath = '/api/incidencias'
+    $example = @{ title = 'Incidencia del primer cliente'; description = 'Descripción ficticia' }
+    Send-Request $base $incidentPath $anonymous 401
+    Send-Request $base $incidentPath $client 400 $example -WithoutCsrf
+    Send-Request $base $incidentPath $admin 403 $example
+    Send-Request $base $incidentPath $client 400 @{ title = ' '; description = 'Descripción ficticia' }
+    Send-Request $base $incidentPath $client 403 ($example + @{ requesterId = $secondUser.id })
+    Send-Request $base $incidentPath $employee 403 ($example + @{ requesterId = $user.id })
+    Send-Request $base $incidentPath $technician 404 ($example + @{ requesterId = [Guid]::NewGuid() })
+
+    $firstIncident = Send-Request $base $incidentPath $client 201 ($example + @{ clientCompanyId = $secondCompany.id; status = 'Closed' })
+    $secondIncident = Send-Request $base $incidentPath $secondClient 201 @{ title = 'Incidencia del segundo cliente'; description = 'Contenido ficticio' }
+    $internal = Send-Request $base $incidentPath $employee 201 @{ title = 'Incidencia interna'; description = 'Contenido interno ficticio' }
+    $otherInternal = Send-Request $base $incidentPath $otherEmployee 201 @{ title = 'Otra incidencia interna'; description = 'Otro contenido ficticio' }
+    $onBehalf = Send-Request $base $incidentPath $technician 201 @{ title = 'Abierta por soporte'; description = 'En nombre de una persona cliente'; requesterId = $user.id }
+
+    if ($firstIncident.clientCompanyId -cne $company.id -or $secondIncident.clientCompanyId -cne $secondCompany.id -or
+        $firstIncident.status -cne 'New' -or $firstIncident.createdById -cne $user.id -or $firstIncident.requesterId -cne $user.id -or
+        $null -ne $internal.clientCompanyId -or $internal.requesterId -cne $employeeUser.id -or
+        $onBehalf.clientCompanyId -cne $company.id -or $onBehalf.createdById -cne $technicianUser.id -or $onBehalf.requesterId -cne $user.id) {
+        throw 'El estado, la empresa o la autoría de una incidencia difieren de la cuenta autorizada.'
+    }
+
+    $visible = Send-Request $base "$incidentPath/$($firstIncident.id)" $colleague 200
+    if ($visible.description -cne $example.description) { throw 'El compañero de empresa no obtuvo el detalle esperado.' }
+    Send-Request $base "$incidentPath/$($firstIncident.id)" $secondClient 404
+    Send-Request $base "$incidentPath/$($secondIncident.id)" $client 404
+    Send-Request $base "$incidentPath/$($internal.id)" $client 404
+    Send-Request $base "$incidentPath/$($otherInternal.id)" $employee 404
+    Send-Request $base "$incidentPath/$($internal.id)" $employee 200 | Out-Null
+    Send-Request $base "$incidentPath/$($otherInternal.id)" $technician 200 | Out-Null
+    $adminIncident = Send-Request $base "$incidentPath/$($firstIncident.id)" $admin 200
+    if (Compare-Object @('id','status','clientCompanyId','code') @($adminIncident.PSObject.Properties.Name)) {
+        throw 'La vista de asignación expuso campos de contenido.'
+    }
+
+    $firstPage = Send-Request $base ($incidentPath + '?limit=1') $client 200
+    if (@($firstPage.items).Count -ne 1 -or $firstPage.items[0].id -cne $onBehalf.id -or -not $firstPage.nextBefore) {
+        throw 'La primera página no se filtró antes de aplicar el límite.'
+    }
+    $nextPage = Send-Request $base ($incidentPath + '?limit=1&before=' + $firstPage.nextBefore) $client 200
+    if (@($nextPage.items).Count -ne 1 -or $nextPage.items[0].id -cne $firstIncident.id -or $null -ne $nextPage.nextBefore -or
+        'description' -in $nextPage.items[0].PSObject.Properties.Name) {
+        throw 'El cursor de incidencias devolvió datos fuera de la página esperada.'
+    }
+    $employeeList = Send-Request $base $incidentPath $employee 200
+    if (@($employeeList.items).Count -ne 1 -or $employeeList.items[0].id -cne $internal.id) {
+        throw 'El listado del empleado contiene incidencias fuera de su ámbito.'
+    }
+    Send-Request $base ($incidentPath + '?limit=101') $client 400
+    Send-Request $base ($incidentPath + '?before=0') $client 400
+
+    $race = @(New-ConcurrentIncidents $base $client)
+    $codes = @($firstIncident, $secondIncident, $internal, $otherInternal, $onBehalf) + $race | ForEach-Object { $_.code }
+    if ($race.Count -ne 4 -or @($codes | Sort-Object -Unique).Count -ne 9 -or ($codes | Where-Object { $_ -notmatch '^SUP-\d+$' })) {
+        throw 'PostgreSQL no generó un código único para cada incidencia.'
+    }
+    'PASS: alta de incidencias, código único concurrente, paginación y aislamiento.'
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

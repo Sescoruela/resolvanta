@@ -1,4 +1,5 @@
 using Resolvanta.Web.Identity;
+using Resolvanta.Web.Incidents;
 
 var bootstrap = args is ["bootstrap-admin", _];
 var builder = WebApplication.CreateBuilder(bootstrap ? [] : args);
@@ -30,6 +31,7 @@ if (identityEnabled)
     app.UseAuthorization();
     app.UseRateLimiter();
     app.MapAccountEndpoints();
+    app.MapIncidentEndpoints();
 }
 
 app.MapHealthChecks("/healthz");

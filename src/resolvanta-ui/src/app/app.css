@@ -1,0 +1,17 @@
+main {
+  max-width: 46rem;
+  margin: clamp(4rem, 16vh, 10rem) auto 0;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.75rem, 9vw, 5rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+p {
+  max-width: 32rem;
+  line-height: 1.55;
+}

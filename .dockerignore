@@ -1,0 +1,14 @@
+**
+!src/
+!src/Resolvanta.Web/
+!src/Resolvanta.Web/**
+!src/resolvanta-ui/
+!src/resolvanta-ui/**
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/.vscode/
+**/.editorconfig
+**/.env*

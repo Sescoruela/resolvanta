@@ -21,6 +21,22 @@ Ejecuta la interfaz con `npm --prefix src/resolvanta-ui start` y abre `http://lo
 En otra terminal, inicia la API con `dotnet run --project src/Resolvanta.Web --urls http://localhost:5080`.
 El punto de salud está en `http://localhost:5080/healthz`.
 
+## PostgreSQL local
+
+Copia `.env.example` a `.env` y asigna una contraseña local en `POSTGRES_PASSWORD`.
+`docker compose up -d --wait postgres` inicia PostgreSQL con un volumen persistente.
+El puerto se publica solo en localhost. Puedes cambiarlo con `POSTGRES_PORT`.
+
+Configura `ConnectionStrings__Resolvanta` en la terminal con los datos de esa instancia. En PowerShell, usa este formato y sustituye los valores locales que hayas cambiado.
+
+```powershell
+$env:ConnectionStrings__Resolvanta = 'Host=localhost;Port=5432;Database=resolvanta;Username=resolvanta;Password=<contraseña local>'
+dotnet tool restore
+dotnet ef database update --project src/Resolvanta.Web
+```
+
+Cada instalación configura su propia base mediante esa variable. Ejecuta las migraciones explícitamente al preparar o actualizar la base. La portada y `/healthz` siguen disponibles sin conexión configurada.
+
 ## Contenedor
 
 Desde la raíz, construye una imagen que incluye la interfaz y la API.

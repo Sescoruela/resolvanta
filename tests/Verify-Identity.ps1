@@ -118,6 +118,21 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
     throw "No llegó el correo esperado de $Route ($diagnostic)."
 }
 
+function New-ActiveTestClient([string]$Base, [string]$Mailbox, [Microsoft.PowerShell.Commands.WebRequestSession]$Admin,
+    [string]$Email, [string]$Role, [string]$CompanyId) {
+    $body = @{ name = 'Cuenta ficticia'; email = $Email; roles = @($Role) }
+    if ($CompanyId) { $body.clientCompanyId = $CompanyId }
+    $invite = Send-Request $Base '/api/admin/usuarios' $Admin 201 $body
+    if (-not $invite.invitationSent) { throw 'No llegó el correo para una cuenta ficticia.' }
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $password = 'T!' + [Guid]::NewGuid().ToString('N')
+    $activation = Read-MailToken $Mailbox $Email '/activar'
+    $activation.password = $password
+    Send-Request $Base '/api/auth/activar' $client 204 $activation | Out-Null
+    Send-Request $Base '/api/auth/login' $client 204 @{ email = $Email; password = $password } | Out-Null
+    return $client
+}
+
 try {
     foreach ($item in $environment.GetEnumerator()) { Set-TestEnvironment $item.Key $item.Value }
     $composeStarted = $true
@@ -171,6 +186,36 @@ try {
         throw 'El alcance de la cuenta cliente no coincide con la invitación.'
     }
     Send-Request $base '/api/admin/clientes' $client 403 @{ name = 'Denegado' }
+
+    $secondCompany = Send-Request $base '/api/admin/clientes' $admin 201 @{ name = 'Segundo cliente ficticio' }
+    $secondClient = New-ActiveTestClient $base $mailbox $admin 'segundo@example.test' 'Client' $secondCompany.id
+    $employee = New-ActiveTestClient $base $mailbox $admin 'empleado@example.test' 'Employee'
+    $technician = New-ActiveTestClient $base $mailbox $admin 'tecnico@example.test' 'Technician'
+    $anonymous = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $firstPath = "/api/clientes/$($company.id)"
+    $secondPath = "/api/clientes/$($secondCompany.id)"
+    $firstResult = Send-Request $base $firstPath $client 200
+    $secondResult = Send-Request $base $secondPath $secondClient 200
+    if ($firstResult.id -cne $company.id -or $firstResult.name -cne $company.name -or
+        $secondResult.id -cne $secondCompany.id -or $secondResult.name -cne $secondCompany.name) {
+        throw 'Una cuenta cliente no obtuvo los datos de su propia empresa.'
+    }
+    if (Compare-Object @('id','name') @($firstResult.PSObject.Properties.Name)) {
+        throw 'La respuesta expuso datos adicionales de la empresa.'
+    }
+    Send-Request $base $secondPath $client 404
+    Send-Request $base ($secondPath + '?clientCompanyId=' + $company.id) $client 404
+    Send-Request $base $firstPath $secondClient 404
+    Send-Request $base "/api/clientes/$([Guid]::NewGuid())" $client 404
+    Send-Request $base $firstPath $anonymous 401
+    Send-Request $base $firstPath $employee 404
+    Send-Request $base $secondPath $employee 404
+    Send-Request $base $firstPath $technician 200 | Out-Null
+    Send-Request $base $secondPath $technician 200 | Out-Null
+    Send-Request $base $firstPath $admin 200 | Out-Null
+    Send-Request $base $secondPath $admin 200 | Out-Null
+    'PASS: aislamiento de empresas y ámbito de los roles internos.'
+
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }
     $reset = Read-MailToken $mailbox $email '/restablecer'
@@ -207,6 +252,7 @@ try {
     Send-Request $base "/api/admin/usuarios/$($invite.id)/desactivar" $admin 204 @{}
     Send-Request $base '/api/auth/session' $client 401
     Send-Request $base '/api/auth/login' $client 401 $login
+    Send-Request $base $firstPath $client 401
     'PASS: alta por invitación, roles, CSRF, tokens, recuperación, expiración y baja.'
 } finally {
     foreach ($process in $processes) {

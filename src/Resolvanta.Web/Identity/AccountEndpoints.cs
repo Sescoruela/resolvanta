@@ -24,6 +24,7 @@ internal static class AccountEndpoints
         publicActions.MapPost("/restablecer", ResetAsync);
         auth.MapGet("/session", SessionAsync).RequireAuthorization();
         auth.MapPost("/logout", LogoutAsync).RequireAuthorization();
+        api.MapGet("/clientes/{id:guid}", CompanyAsync).RequireAuthorization();
 
         var admin = api.MapGroup("/admin")
             .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Administrator));
@@ -74,6 +75,26 @@ internal static class AccountEndpoints
 
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new { user.Id, user.Name, user.Email, user.ClientCompanyId, Roles = await users.GetRolesAsync(user) });
+    }
+
+    private static async Task<IResult> CompanyAsync(Guid id, HttpContext http, ClaimsPrincipal principal,
+        UserManager<ApplicationUser> users, ResolvantaDbContext db, CancellationToken cancellationToken)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var user = await users.GetUserAsync(principal);
+        if (user is null)
+            return Results.Unauthorized();
+
+        var companies = db.ClientCompanies.AsNoTracking().Where(company => company.Id == id);
+        if (user.ClientCompanyId is Guid companyId && principal.IsInRole(AccountRoles.Client))
+            companies = companies.Where(company => company.Id == companyId && company.IsActive);
+        else if (user.ClientCompanyId is not null ||
+            (!principal.IsInRole(AccountRoles.Technician) && !principal.IsInRole(AccountRoles.Administrator)))
+            return Results.NotFound();
+
+        var company = await companies.Select(company => new { company.Id, company.Name })
+            .SingleOrDefaultAsync(cancellationToken);
+        return company is null ? Results.NotFound() : Results.Ok(company);
     }
 
     private static async Task<IResult> LogoutAsync(SignInManager<ApplicationUser> signIn)

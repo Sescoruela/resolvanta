@@ -32,6 +32,22 @@ describe('App', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toBe('Recuperar contraseña');
   });
 
+  it('uses the company returned by the authenticated account', async () => {
+    const fixture = TestBed.createComponent(App);
+    const http = TestBed.inject(HttpTestingController);
+    const companyId = '00000000-0000-0000-0000-000000000001';
+    await TestBed.inject(Router).navigateByUrl('/cuenta');
+    fixture.detectChanges();
+    http.expectOne('/api/auth/session').flush({
+      name: 'Usuario de prueba', email: 'cliente@example.test', roles: ['Client'], clientCompanyId: companyId,
+    });
+    await Promise.resolve();
+    http.expectOne(`/api/clientes/${companyId}`).flush({ id: companyId, name: 'Empresa ficticia' });
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Empresa ficticia');
+    http.verify();
+  });
+
   it('uses the invitation fragment for activation and removes it from the visible URL', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);

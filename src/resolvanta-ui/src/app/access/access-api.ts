@@ -6,6 +6,7 @@ export interface AccountSession {
   name: string;
   email: string;
   roles: string[];
+  clientCompanyId: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -19,5 +20,9 @@ export class AccessApi {
 
   session(): Promise<AccountSession> {
     return firstValueFrom(this.http.get<AccountSession>('/api/auth/session'));
+  }
+
+  company(id: string): Promise<{ id: string; name: string }> {
+    return firstValueFrom(this.http.get<{ id: string; name: string }>(`/api/clientes/${id}`));
   }
 }

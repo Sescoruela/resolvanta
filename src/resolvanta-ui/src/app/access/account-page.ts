@@ -13,6 +13,9 @@ import { AccessApi, AccountSession } from './access-api';
       @if (session(); as user) {
         <p>{{ user.name }}</p>
         <p>{{ user.email }}</p>
+        @if (companyName(); as company) {
+          <p>{{ company }}</p>
+        }
         <button type="button" [disabled]="closing()" (click)="logout()">Cerrar sesión</button>
       }
       @if (error()) {
@@ -25,12 +28,18 @@ export class AccountPage implements OnInit {
   private readonly api = inject(AccessApi);
   private readonly router = inject(Router);
   protected readonly session = signal<AccountSession | null>(null);
+  protected readonly companyName = signal<string | null>(null);
   protected readonly closing = signal(false);
   protected readonly error = signal('');
 
   async ngOnInit(): Promise<void> {
     try {
-      this.session.set(await this.api.session());
+      const session = await this.api.session();
+      this.session.set(session);
+      if (session.clientCompanyId) {
+        const company = await this.api.company(session.clientCompanyId);
+        this.companyName.set(company.name);
+      }
     } catch (failure) {
       await this.onFailure(failure, 'No se pudo cargar la cuenta.');
     }

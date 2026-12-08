@@ -65,7 +65,7 @@ try {
 }
 ```
 
-Arranca la API en el puerto 5080 y Angular en el 4200 con los comandos de desarrollo local. La pantalla de acceso está en `/acceder`. El comando inicial y las rutas de administración usan la base que indica `ConnectionStrings__Resolvanta`.
+Arranca la API en el puerto 5080 y Angular en el 4200 con los comandos de desarrollo local. La pantalla de acceso está en `/acceder`. Mi cuenta muestra la empresa de la cuenta cliente consultando su ficha básica. El comando inicial y las rutas de administración usan la base que indica `ConnectionStrings__Resolvanta`.
 
 La administración de esta fase utiliza la API. Tras iniciar sesión como administrador, cada solicitud de escritura requiere un token obtenido con `GET /api/auth/csrf` y enviado en la cabecera `X-XSRF-TOKEN` con las cookies de la sesión.
 
@@ -80,7 +80,7 @@ Las cuentas cliente tienen únicamente el rol `Client`. Las cuentas internas pue
 
 Los plazos configurables son `Access__ActivationLifetime` (24 horas), `Access__ResetLifetime` (1 hora) y `Access__SessionLifetime` (8 horas). En un despliegue usa `Access__PublicUrl` con HTTPS, un volumen privado y escribible para `Access__KeysPath` y SMTP con TLS. Suministra las credenciales del servidor SMTP mediante su configuración de secretos.
 
-Para repetir la prueba de integración con Docker y PowerShell 7, ejecuta `pwsh -File tests/Verify-Identity.ps1`. Usa instancias temporales de PostgreSQL y Mailpit y cuentas ficticias.
+Para repetir la prueba de integración con Docker y PowerShell 7, ejecuta `pwsh -File tests/Verify-Identity.ps1`. Usa instancias temporales de PostgreSQL y Mailpit con dos empresas cliente ficticias y cuentas internas. Comprueba el acceso a la empresa propia, el rechazo a consultas cruzadas y los permisos de cada rol.
 
 
 ## Contenedor

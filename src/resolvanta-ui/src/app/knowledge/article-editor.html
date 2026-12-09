@@ -58,6 +58,9 @@
       <form class="panel stack" (ngSubmit)="saveDraft()">
         <label class="field"><span>Título</span><input name="title" [(ngModel)]="title" maxlength="160" required /></label>
         <label class="field"><span>Contenido</span><textarea name="body" [(ngModel)]="body" maxlength="20000" required></textarea></label>
+        <label class="field"><span>Texto preaprobado para envío directo (opcional)</span>
+          <textarea name="autoReply" [(ngModel)]="autoReply" maxlength="4000" rows="3"></textarea>
+        </label>
         <button class="button" type="submit" [disabled]="saving() || loading() || !title.trim() || !body.trim()
           || (!id && audience === 'Client' && !companyId)">Guardar borrador</button>
       </form>
@@ -98,6 +101,10 @@
               <h3>{{ old.title }}</h3>
               <small>Versión {{ old.number }} · {{ old.authorName }} · {{ old.publishedAt | date: 'dd/MM/yyyy HH:mm' }}</small>
               <p class="content-text">{{ old.body }}</p>
+              @if (old.autoReply) {
+                <h3>Texto preaprobado de esta versión</h3>
+                <p class="content-text">{{ old.autoReply }}</p>
+              }
             </div>
           }
         </section>

@@ -76,7 +76,8 @@ internal static class ArticleManagement
         CancellationToken cancellationToken)
     {
         if (request.Audience is not ArticleAudience audience || !Enum.IsDefined(audience) ||
-            !ValidText(request.Title, request.Body) || (audience == ArticleAudience.Client) != request.ClientCompanyId.HasValue)
+            !ValidText(request.Title, request.Body) || request.AutoReply?.Trim().Length > Incident.NoteLimit ||
+            (audience == ArticleAudience.Client) != request.ClientCompanyId.HasValue)
             return Results.BadRequest();
 
         if (request.ClientCompanyId is Guid company &&
@@ -86,7 +87,8 @@ internal static class ArticleManagement
         var article = new Article
         {
             Audience = audience, ClientCompanyId = request.ClientCompanyId,
-            DraftTitle = request.Title!.Trim(), DraftBody = request.Body!.Trim()
+            DraftTitle = request.Title!.Trim(), DraftBody = request.Body!.Trim(),
+            DraftAutoReply = string.IsNullOrWhiteSpace(request.AutoReply) ? null : request.AutoReply.Trim()
         };
         db.Articles.Add(article);
         await db.SaveChangesAsync(cancellationToken);
@@ -99,6 +101,7 @@ internal static class ArticleManagement
             .Select(item => new
             {
                 item.Id, item.Audience, item.ClientCompanyId, item.DraftTitle, item.DraftBody, item.DraftPending,
+                item.DraftAutoReply,
                 item.PublishedNumber, item.ArchivedAt, item.Version,
                 companyName = db.ClientCompanies.Where(company => company.Id == item.ClientCompanyId)
                     .Select(company => company.Name).FirstOrDefault()
@@ -111,7 +114,7 @@ internal static class ArticleManagement
     private static async Task<IResult> EditAsync(Guid id, EditRequest request, ResolvantaDbContext db,
         CancellationToken cancellationToken)
     {
-        if (!ValidText(request.Title, request.Body))
+        if (!ValidText(request.Title, request.Body) || request.AutoReply?.Trim().Length > Incident.NoteLimit)
             return Results.BadRequest();
         var article = await db.Articles.FindAsync([id], cancellationToken);
         if (ValidateWrite(article, request.Version) is { } problem)
@@ -119,10 +122,13 @@ internal static class ArticleManagement
 
         var title = request.Title!.Trim();
         var body = request.Body!.Trim();
-        if (article!.DraftTitle != title || article.DraftBody != body)
+        var reply = request.AutoReply is null ? article!.DraftAutoReply
+            : string.IsNullOrWhiteSpace(request.AutoReply) ? null : request.AutoReply.Trim();
+        if (article!.DraftTitle != title || article.DraftBody != body || article.DraftAutoReply != reply)
         {
             article.DraftTitle = title;
             article.DraftBody = body;
+            article.DraftAutoReply = reply;
             article.DraftPending = true;
         }
 
@@ -146,7 +152,7 @@ internal static class ArticleManagement
         db.ArticleRevisions.Add(new ArticleRevision
         {
             ArticleId = id, Number = number, Title = article.DraftTitle, Body = article.DraftBody, AuthorId = actorId,
-            PublishedAt = clock.GetUtcNow()
+            PublishedAt = clock.GetUtcNow(), AutoReply = article.DraftAutoReply
         });
         article.PublishedNumber = number;
         article.DraftPending = false;
@@ -171,7 +177,7 @@ internal static class ArticleManagement
             .Where(item => item.ArticleId == id && item.Number == number)
             .Select(item => new
             {
-                id = item.ArticleId, item.Number, item.Title, item.Body, item.AuthorId, item.PublishedAt,
+                id = item.ArticleId, item.Number, item.Title, item.Body, item.AuthorId, item.PublishedAt, item.AutoReply,
                 authorName = db.Users.Where(user => user.Id == item.AuthorId).Select(user => user.Name).FirstOrDefault()
             }).SingleOrDefaultAsync(cancellationToken);
         return revision is null ? Results.NotFound() : Results.Ok(revision);
@@ -208,7 +214,7 @@ internal static class ArticleManagement
         }
     }
 
-    internal sealed record CreateRequest(string? Title, string? Body, ArticleAudience? Audience, Guid? ClientCompanyId);
-    internal sealed record EditRequest(uint? Version, string? Title, string? Body);
+    internal sealed record CreateRequest(string? Title, string? Body, ArticleAudience? Audience, Guid? ClientCompanyId, string? AutoReply);
+    internal sealed record EditRequest(uint? Version, string? Title, string? Body, string? AutoReply);
     internal sealed record VersionRequest(uint? Version);
 }

@@ -73,11 +73,19 @@
           <li class="entry" [class.internal]="comment.isInternal">
             <div class="entry-meta">
               <strong>{{ comment.authorName }}</strong>
+              @if (comment.isAutomated) { <span class="status">Respuesta automática</span> }
               @if (comment.isInternal) { <span class="internal-label">Nota interna</span> }
               <time [attr.datetime]="comment.createdAt">{{ comment.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
               @if (comment.editedAt) { <small>Editado</small> }
             </div>
             <p class="content-text">{{ comment.body }}</p>
+            @if (comment.sources?.length) {
+              <ul>
+                @for (source of comment.sources; track source.id) {
+                  <li>{{ source.title }} · versión {{ source.number }}</li>
+                }
+              </ul>
+            }
             <ng-container *ngTemplateOutlet="attachmentControls; context: {commentId: comment.id,
               label: comment.isInternal ? 'Añadir archivo a la nota interna' : 'Añadir archivo al comentario'}" />
             @if (editable() && !editing && comment.authorId === session.user()?.id) {

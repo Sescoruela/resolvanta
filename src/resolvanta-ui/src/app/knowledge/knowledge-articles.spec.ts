@@ -49,7 +49,7 @@ describe('Knowledge articles', () => {
     element.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await renderChanges(fixture);
     expect(update).toHaveBeenCalledWith('article-test', 'borrador', {
-      version: 3, title: 'Guía revisada', body: 'Contenido publicado',
+      version: 3, title: 'Guía revisada', body: 'Contenido publicado', autoReply: '',
     });
     expect(publish().disabled).toBe(false);
     publish().click();

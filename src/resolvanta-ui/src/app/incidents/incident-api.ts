@@ -29,6 +29,24 @@ export interface Incident {
   pendingInformation?: string;
 }
 
+export interface AiSourceReference {
+  id: string;
+  number: number;
+  title: string;
+}
+
+export interface AiProposal {
+  status: 'Idle' | 'Queued' | 'Running' | 'Ready' | 'NoSources' | 'Failed' | 'Discarded' | 'Sent' | 'AutoSent' | 'Reviewed';
+  version?: number;
+  impact?: Level | null;
+  urgency?: Level | null;
+  summary?: string | null;
+  draft?: string | null;
+  sources?: AiSourceReference[];
+  replyCommentId?: string | null;
+  reviewedAt?: string | null;
+}
+
 export interface Comment {
   id: string;
   authorId: string;
@@ -37,6 +55,8 @@ export interface Comment {
   isInternal: boolean;
   createdAt: string;
   editedAt: string | null;
+  isAutomated?: boolean;
+  sources?: AiSourceReference[];
   version: number;
 }
 
@@ -161,6 +181,15 @@ export class IncidentApi {
     return this.write<Comment>(`${this.root}/${id}/comentarios/${commentId}/editar`, { body, version });
   }
 
+
+
+  proposal(id: string) {
+    return firstValueFrom(this.http.get<AiProposal>(`${this.root}/${id}/ia/propuesta`));
+  }
+
+  proposalAction(id: string, operation: 'generar' | 'enviar' | 'descartar' | 'revisar', body: object) {
+    return this.write<void>(`${this.root}/${id}/ia/propuesta/${operation}`, body);
+  }
 
   attachments(id: string) {
     return firstValueFrom(this.http.get<AttachmentList>(this.attachmentUrl(id)));

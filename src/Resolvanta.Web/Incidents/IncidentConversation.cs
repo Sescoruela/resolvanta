@@ -81,27 +81,36 @@ internal static class IncidentConversation
             return Results.Conflict();
 
         var now = clock.GetUtcNow();
-        var comment = new IncidentComment
-        {
-            IncidentId = id,
-            AuthorId = actor.User.Id,
-            Body = body,
-            IsInternal = request.IsInternal,
-            CreatedAt = now
-        };
-        db.IncidentComments.Add(comment);
-        var journal = IncidentEvent.Capture(id, actor.User.Id, now, IncidentEventKind.CommentAdded, null,
-            new { comment.Body, comment.IsInternal }, isPublic: !comment.IsInternal, commentId: comment.Id);
-        if (!comment.IsInternal)
-        {
-            var recipient = actor.Access.Technician && actor.User.Id != incident.RequesterId
-                ? incident.RequesterId : incident.AssigneeId;
-            IncidentNotifications.Enqueue(db, journal, recipient, IncidentNotificationKind.Reply);
-        }
+        var comment = AddComment(db, incident, actor.User.Id, body, request.IsInternal, now);
+        var recipient = actor.Access.Technician && actor.User.Id != incident.RequesterId
+            ? incident.RequesterId : incident.AssigneeId;
+        var journal = PrepareCommentEvent(db, comment, recipient);
         if (!await IncidentChanges.TrySaveAsync(db, incident, journal, cancellationToken))
             return Results.Conflict();
 
         return Results.Created($"/api/incidencias/{id:D}/comentarios/{comment.Id:D}", View(comment, actor.User.Name));
+    }
+
+    internal static IncidentComment AddComment(ResolvantaDbContext db, Incident incident, Guid actor, string body,
+        bool isInternal, DateTimeOffset now, bool automated = false, string? sourceData = null)
+    {
+        var comment = new IncidentComment
+        {
+            IncidentId = incident.Id, AuthorId = actor, Body = body, IsInternal = isInternal,
+            IsAutomated = automated, SourceData = sourceData, CreatedAt = now
+        };
+        db.IncidentComments.Add(comment);
+        return comment;
+    }
+
+    internal static IncidentEvent PrepareCommentEvent(ResolvantaDbContext db, IncidentComment comment, Guid? recipient)
+    {
+        var journal = IncidentEvent.Capture(comment.IncidentId, comment.AuthorId, comment.CreatedAt,
+            IncidentEventKind.CommentAdded, null, new { comment.Body, comment.IsInternal, comment.IsAutomated },
+            isPublic: !comment.IsInternal, commentId: comment.Id);
+        if (!comment.IsInternal)
+            IncidentNotifications.Enqueue(db, journal, recipient, IncidentNotificationKind.Reply);
+        return journal;
     }
 
     private static async Task<IResult> EditAsync(Guid id, Guid commentId, EditRequest request, HttpContext http,
@@ -204,11 +213,12 @@ internal static class IncidentConversation
 
     private static IQueryable<CommentView> Views(IQueryable<IncidentComment> query) =>
         query.Select(comment => new CommentView(comment.Id, comment.AuthorId, comment.Author.Name, comment.Body,
-            comment.IsInternal, comment.CreatedAt, comment.EditedAt, comment.Version));
+            comment.IsInternal, comment.CreatedAt, comment.EditedAt, comment.Version,
+            comment.IsAutomated, comment.SourceData));
 
     private static CommentView View(IncidentComment comment, string authorName) =>
         new(comment.Id, comment.AuthorId, authorName, comment.Body, comment.IsInternal, comment.CreatedAt,
-            comment.EditedAt, comment.Version);
+            comment.EditedAt, comment.Version, comment.IsAutomated, comment.SourceData);
 
     private static JsonElement? ReadValues(string? data, bool technician)
     {
@@ -227,7 +237,12 @@ internal static class IncidentConversation
     internal sealed record EditRequest(string? Body, uint? Version);
 
     private sealed record CommentView(Guid Id, Guid AuthorId, string AuthorName, string Body, bool IsInternal,
-        DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, uint Version);
+        DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, uint Version, bool IsAutomated,
+        [property: JsonIgnore] string? SourceData)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public JsonElement? Sources => SourceData is null ? null : JsonSerializer.Deserialize<JsonElement>(SourceData);
+    }
 
     private sealed record HistoryView(Guid Id, IncidentEventKind Kind, Guid ActorId, string ActorName,
         DateTimeOffset CreatedAt, Guid? CommentId, bool IsPublic, string? PublicNote,

@@ -49,6 +49,9 @@
           }
         </section>
 
+        @if (session.technician()) {
+          <app-incident-ai [ticket]="current" (changed)="refresh()" />
+        }
         <app-incident-article-links [incidentId]="current.id" />
         <app-incident-conversation [ticket]="current" (changed)="refresh()" />
       }

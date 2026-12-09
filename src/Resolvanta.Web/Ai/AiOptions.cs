@@ -7,6 +7,7 @@ internal sealed class AiOptions
 {
     public string Provider { get; private init; } = "Disabled";
     public string? Model { get; private init; }
+    public bool AutoReplyEnabled { get; private init; }
     public string? ApiKey { get; private init; }
     public string? DevelopmentEndpoint { get; private init; }
     public int MaxOutputTokens { get; private init; }
@@ -25,6 +26,7 @@ internal sealed class AiOptions
     {
         Provider = section["Provider"] ?? "Disabled",
         Model = section["Model"],
+        AutoReplyEnabled = bool.TryParse(section["AutoReplyEnabled"], out var enabled) && enabled,
         ApiKey = section["ApiKey"],
         DevelopmentEndpoint = section["DevelopmentEndpoint"],
         MaxOutputTokens = ReadLimit(section["MaxOutputTokens"], 500),
@@ -33,7 +35,7 @@ internal sealed class AiOptions
     };
 
     private static int ReadLimit(string? value, int fallback) =>
-        value is null ? fallback : int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) ? limit : 0;
+        string.IsNullOrWhiteSpace(value) ? fallback : int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) ? limit : 0;
 }
 
 internal sealed class AiCallBudget(AiOptions options) : IDisposable

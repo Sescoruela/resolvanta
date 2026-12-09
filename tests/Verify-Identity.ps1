@@ -20,6 +20,7 @@ $environment = @{
     DOTNET_ENVIRONMENT = 'Development'
     Ai__Provider = 'Disabled'
     Ai__ApiKey = $null
+    Ai__AutoReplyEnabled = 'false'
     Ai__DevelopmentEndpoint = $null
     'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' = 'None'
     Access__KeysPath = (Join-Path $scratch 'keys')
@@ -139,6 +140,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-KnowledgeArticles.ps1')
 . (Join-Path $PSScriptRoot 'Verify-ArticleSuggestions.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentAi.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentAiProposals.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -208,7 +210,7 @@ select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(),
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '9') { throw 'El historial público no conservó las nueve migraciones.' }
+    if ($history -cne '10') { throw 'El historial público no conservó las diez migraciones.' }
     $priorEvent = Invoke-TestSql @"
 select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
 "@
@@ -391,6 +393,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     Verify-KnowledgeArticles $incidentFixture
     Verify-ArticleSuggestions $incidentFixture
     Verify-IncidentAi $incidentFixture
+    Verify-IncidentAiProposals $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

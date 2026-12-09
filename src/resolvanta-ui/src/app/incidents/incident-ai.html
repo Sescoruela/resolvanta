@@ -1,0 +1,61 @@
+<section class="panel stack">
+  <h2>Asistencia de IA</h2>
+  @if (error()) {
+    <div class="notice notice-error" role="alert">
+      <span>{{ error() }}</span>
+      <button class="button secondary" type="button" [disabled]="busy()" (click)="load()">Actualizar propuesta</button>
+    </div>
+  }
+  @if (proposal(); as current) {
+    @switch (current.status) {
+      @case ('Queued') { <p class="muted" role="status">Propuesta pendiente.</p> }
+      @case ('Running') { <p class="muted" role="status">Preparando propuesta…</p> }
+      @case ('NoSources') { <p class="notice">No se encontró respaldo suficiente en el manual.</p> }
+      @case ('Failed') { <p class="notice notice-error">No se pudo generar la propuesta. Puedes reintentar o responder desde la conversación.</p> }
+      @case ('Discarded') { <p class="muted">Propuesta descartada.</p> }
+      @case ('Sent') { <p class="notice">Respuesta revisada y publicada.</p> }
+      @case ('AutoSent') { <p class="notice">Respuesta automática publicada. Pendiente de revisión de soporte.</p> }
+      @case ('Reviewed') {
+        <p class="notice">Respuesta automática revisada{{ current.reviewedAt ? ' · ' + (current.reviewedAt | date: 'dd/MM/yyyy HH:mm') : '' }}.</p>
+      }
+    }
+    @if (current.summary) {
+      <div class="ai-summary">
+        <h3>Resumen</h3>
+        <p class="content-text">{{ current.summary }}</p>
+        @if (current.impact && current.urgency) {
+          <small>Impacto propuesto · {{ levelLabels[current.impact] }}. Urgencia propuesta · {{ levelLabels[current.urgency] }}.</small>
+        }
+      </div>
+    }
+    @if (current.sources?.length) {
+      <div>
+        <h3>Fuentes de la propuesta</h3>
+        <ul class="ai-sources">
+          @for (source of current.sources; track source.id) {
+            <li>{{ source.title }} · versión {{ source.number }}</li>
+          }
+        </ul>
+      </div>
+    }
+    @if (current.status === 'Ready' && ticket().status !== 'Closed' && ticket().status !== 'Cancelled') {
+      <form class="stack" (ngSubmit)="act('enviar')">
+        <label class="field"><span>Borrador para el solicitante</span>
+          <textarea name="aiDraft" [(ngModel)]="draft" maxlength="4000" required></textarea>
+        </label>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="busy() || !draft.trim()">Enviar respuesta revisada</button>
+          <button class="button secondary" type="button" [disabled]="busy()" (click)="act('descartar')">Descartar</button>
+        </div>
+      </form>
+    }
+    @if (current.status === 'AutoSent') {
+      <button class="button secondary" type="button" [disabled]="busy()" (click)="act('revisar')">Marcar como revisada</button>
+    }
+    @if (canGenerate()) {
+      <button class="button secondary" type="button" [disabled]="busy()" (click)="act('generar')">
+        {{ current.status === 'Idle' ? 'Generar propuesta' : 'Generar nueva propuesta' }}
+      </button>
+    }
+  }
+</section>

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Resolvanta.Web.Ai;
 using Resolvanta.Web.Identity;
 using Resolvanta.Web.Incidents;
 using Resolvanta.Web.Knowledge;
@@ -17,6 +18,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
     public DbSet<IncidentRelation> IncidentRelations => Set<IncidentRelation>();
     public DbSet<IncidentNotification> IncidentNotifications => Set<IncidentNotification>();
+    public DbSet<IncidentAiProposal> IncidentAiProposals => Set<IncidentAiProposal>();
     public DbSet<Article> Articles => Set<Article>();
     public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
     public DbSet<IncidentArticleLink> IncidentArticleLinks => Set<IncidentArticleLink>();
@@ -65,6 +67,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         var comments = modelBuilder.Entity<IncidentComment>();
         comments.Property(comment => comment.Body).HasMaxLength(Incident.NoteLimit);
         comments.Property(comment => comment.Version).IsRowVersion();
+        comments.Property(comment => comment.SourceData).HasColumnType("jsonb");
         comments.HasIndex(comment => new { comment.IncidentId, comment.CreatedAt, comment.Id });
         comments.HasOne<Incident>().WithMany().HasForeignKey(comment => comment.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -104,6 +107,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         articles.Property(item => item.Audience).HasConversion<string>().HasMaxLength(16);
         articles.Property(item => item.DraftTitle).HasMaxLength(Article.TitleLimit);
         articles.Property(item => item.DraftBody).HasMaxLength(Article.BodyLimit);
+        articles.Property(item => item.DraftAutoReply).HasMaxLength(Incident.NoteLimit);
         articles.Property(item => item.Version).IsRowVersion();
         articles.HasOne<ClientCompany>().WithMany().HasForeignKey(item => item.ClientCompanyId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -114,6 +118,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         revisions.HasKey(item => new { item.ArticleId, item.Number }).HasName(ArticleManagement.RevisionKey);
         revisions.Property(item => item.Title).HasMaxLength(Article.TitleLimit);
         revisions.Property(item => item.Body).HasMaxLength(Article.BodyLimit);
+        revisions.Property(item => item.AutoReply).HasMaxLength(Incident.NoteLimit);
         revisions.HasOne<Article>().WithMany().HasForeignKey(item => item.ArticleId)
             .OnDelete(DeleteBehavior.Restrict);
         revisions.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.AuthorId)
@@ -125,6 +130,31 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
             .OnDelete(DeleteBehavior.Restrict);
         articleLinks.HasOne<Article>().WithMany().HasForeignKey(item => item.ArticleId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        var proposals = modelBuilder.Entity<IncidentAiProposal>();
+        proposals.HasKey(item => item.IncidentId).HasName(AiProposalEndpoints.ProposalKey);
+        proposals.Property(item => item.Version).IsRowVersion();
+        proposals.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        proposals.Property(item => item.Impact).HasConversion<string>().HasMaxLength(16);
+        proposals.Property(item => item.Urgency).HasConversion<string>().HasMaxLength(16);
+        proposals.Property(item => item.Summary).HasMaxLength(600);
+        proposals.Property(item => item.Draft).HasMaxLength(Incident.NoteLimit);
+        proposals.Property(item => item.Sources).HasColumnType("jsonb");
+        proposals.HasIndex(item => new { item.Status, item.UpdatedAt });
+        proposals.HasOne<Incident>().WithOne().HasForeignKey<IncidentAiProposal>(item => item.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        proposals.HasOne<IncidentComment>().WithMany().HasForeignKey(item => item.ReplyCommentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        proposals.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.ReviewedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        users.HasData(new ApplicationUser
+        {
+            Id = IncidentAiProposal.ServiceUserId, Name = "Asistente de Resolvanta",
+            Email = "resolvanta-ia-4a0426fc@system.invalid", NormalizedEmail = "RESOLVANTA-IA-4A0426FC@SYSTEM.INVALID",
+            Status = AccountStatus.Disabled, SecurityStamp = "resolvanta-noninteractive-assistant",
+            ConcurrencyStamp = "resolvanta-noninteractive-assistant"
+        });
 
         var events = modelBuilder.Entity<IncidentEvent>();
         events.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32);

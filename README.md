@@ -233,3 +233,20 @@ envía mensajes en la incidencia. [Referencia de Responses](https://developers.o
 La prueba de integración `tests/Verify-Identity.ps1` usa Node.js para simular el proveedor
 en la interfaz local y emplea datos ficticios. La configuración de prueba
 `Ai__DevelopmentEndpoint` solo se admite en modo Development y para direcciones de bucle local.
+
+### Respuestas asistidas
+
+En el detalle de una incidencia, los técnicos pueden generar un resumen, una propuesta
+de impacto y urgencia y un borrador de respuesta. Pueden revisar, editar, enviar o
+descartar la propuesta. Cada respuesta asistida muestra el artículo y la versión usados.
+Si faltan fuentes o falla el proveedor, la conversación sigue disponible y se puede
+generar otra propuesta. La configuración requiere un modelo que admita salidas
+estructuradas. [Salidas estructuradas de OpenAI](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+`Ai__AutoReplyEnabled=true` habilita el envío directo, desactivado por defecto.
+En ese modo la API encola el análisis al abrir la incidencia. Para publicar directamente,
+el caso debe seguir nuevo y sin cambios, y la propuesta debe identificar impacto y
+urgencia bajos y una única fuente vigente con texto preaprobado. Soporte define ese
+texto al publicar la versión del artículo. La conversación identifica el envío
+automático y el equipo puede marcarlo como revisado. El envío conserva el estado de
+la incidencia.

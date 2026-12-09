@@ -77,6 +77,7 @@ function Verify-IncidentAi([hashtable]$Fixture) {
 
     $ready = Join-Path $scratch 'ai-stub.port'
     $captured = Join-Path $scratch 'ai-stub.jsonl'
+    $firstHelper = $processes.Count
     $endpoint = Start-TestAiProvider $ready $captured
     try {
         Set-TestEnvironment 'Ai__Provider' 'OpenAI'
@@ -149,6 +150,11 @@ function Verify-IncidentAi([hashtable]$Fixture) {
         }
         if ($draftOnly.id -in $result.sources.id) { throw 'Un borrador apareció como fuente.' }
     } finally {
+        for ($index = $firstHelper; $index -lt $processes.Count; $index++) {
+            $helper = $processes[$index]
+            if (!$helper.HasExited) { Stop-Process -Id $helper.Id }
+            $helper.WaitForExit()
+        }
         Set-TestEnvironment 'Ai__Provider' 'Disabled'
         foreach ($key in @('Model', 'ApiKey', 'DevelopmentEndpoint', 'MaxOutputTokens', 'TimeoutSeconds', 'RequestsPerMinute')) {
             Set-TestEnvironment "Ai__$key" $null

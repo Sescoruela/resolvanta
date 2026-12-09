@@ -183,6 +183,83 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", "resolvanta");
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Ai.IncidentAiProposal", b =>
+                {
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Automatic")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Draft")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Impact")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long?>("IncidentVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("LatencyMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ReplyCommentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sources")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Urgency")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("IncidentId")
+                        .HasName("PK_IncidentAiProposals");
+
+                    b.HasIndex("ReplyCommentId");
+
+                    b.HasIndex("ReviewedById");
+
+                    b.HasIndex("Status", "UpdatedAt");
+
+                    b.ToTable("IncidentAiProposals", "resolvanta");
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -274,6 +351,23 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", "resolvanta");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("4a0426fc-f19c-4c94-8a2c-f7a6eb55e0c3"),
+                            AccessFailedCount = 0,
+                            ConcurrencyStamp = "resolvanta-noninteractive-assistant",
+                            Email = "resolvanta-ia-4a0426fc@system.invalid",
+                            EmailConfirmed = false,
+                            LockoutEnabled = false,
+                            Name = "Asistente de Resolvanta",
+                            NormalizedEmail = "RESOLVANTA-IA-4A0426FC@SYSTEM.INVALID",
+                            PhoneNumberConfirmed = false,
+                            SecurityStamp = "resolvanta-noninteractive-assistant",
+                            Status = "Disabled",
+                            TwoFactorEnabled = false
+                        });
                 });
 
             modelBuilder.Entity("Resolvanta.Web.Identity.ClientCompany", b =>
@@ -458,8 +552,14 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.Property<Guid>("IncidentId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsAutomated")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsInternal")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("SourceData")
+                        .HasColumnType("jsonb");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -609,6 +709,10 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.Property<Guid?>("ClientCompanyId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DraftAutoReply")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
                     b.Property<string>("DraftBody")
                         .IsRequired()
                         .HasMaxLength(20000)
@@ -651,6 +755,10 @@ namespace Resolvanta.Web.Persistence.Migrations
 
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AutoReply")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<string>("Body")
                         .IsRequired()
@@ -738,6 +846,25 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Ai.IncidentAiProposal", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithOne()
+                        .HasForeignKey("Resolvanta.Web.Ai.IncidentAiProposal", "IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Incidents.IncidentComment", null)
+                        .WithMany()
+                        .HasForeignKey("ReplyCommentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Resolvanta.Web.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Resolvanta.Web.Identity.ApplicationUser", b =>

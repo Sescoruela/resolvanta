@@ -21,11 +21,18 @@ const server = createServer(async (request, response) => {
   }
   if (title.includes('prueba-timeout')) await new Promise((resolve) => setTimeout(resolve, 2200));
 
+  const insufficient = title.includes('insuficiente');
+  const generated = payload.text?.format?.name === 'incident_proposal' ? JSON.stringify({
+    complexity: insufficient ? 'Insufficient' : title.includes('complejo') ? 'Complex' : 'Simple',
+    impact: 'Low', urgency: 'Low', summary: 'Resumen de prueba.',
+    body: insufficient ? '' : 'Borrador del proveedor.', sourceIndexes: insufficient ? [] : [1],
+  }) : 'Resultado simulado con evidencia.';
+
   response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
     status: 'completed',
     output: [
       { type: 'reasoning' },
-      { type: 'message', content: [{ type: 'output_text', text: 'Resultado simulado con evidencia.' }] },
+      { type: 'message', content: [{ type: 'output_text', text: generated }] },
     ],
     usage: { input_tokens: 80, output_tokens: 12 },
   }));

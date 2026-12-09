@@ -26,6 +26,7 @@ export class ArticleEditor implements OnInit {
   protected id: string | null = null;
   protected title = '';
   protected body = '';
+  protected autoReply = '';
   protected audience: ArticleAudience = 'Internal';
   protected companyId = '';
   protected companyQuery = '';
@@ -58,6 +59,7 @@ export class ArticleEditor implements OnInit {
       this.draft.set(current);
       this.title = current.draftTitle;
       this.body = current.draftBody;
+      this.autoReply = current.draftAutoReply ?? '';
     } catch (error) {
       if (id === this.id) await this.showError(error, 'No se pudo cargar el borrador.');
     } finally {
@@ -87,13 +89,16 @@ export class ArticleEditor implements OnInit {
   }
 
   protected changed(current: ManagedArticle) {
-    return this.title.trim() !== current.draftTitle || this.body.trim() !== current.draftBody;
+    return this.title.trim() !== current.draftTitle || this.body.trim() !== current.draftBody
+      || this.autoReply.trim() !== (current.draftAutoReply ?? '');
   }
 
   protected saveDraft() {
     if (!this.title.trim() || !this.body.trim()) return Promise.resolve();
     const draft = this.draft();
-    if (draft) return this.update('borrador', { title: this.title.trim(), body: this.body.trim() });
+    if (draft) return this.update('borrador', {
+      title: this.title.trim(), body: this.body.trim(), autoReply: this.autoReply.trim(),
+    });
     return this.create();
   }
 
@@ -105,6 +110,7 @@ export class ArticleEditor implements OnInit {
       const created = await this.api.create({
         title: this.title.trim(), body: this.body.trim(), audience: this.audience,
         clientCompanyId: this.audience === 'Client' ? this.companyId : null,
+        autoReply: this.autoReply.trim(),
       });
       await this.router.navigate(['/incidencias/conocimiento/gestion', created.id]);
     } catch (error) {

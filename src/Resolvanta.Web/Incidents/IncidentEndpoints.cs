@@ -32,7 +32,7 @@ internal static class IncidentEndpoints
     }
 
     private static async Task<IResult> CreateAsync(CreateRequest request, HttpContext http, ClaimsPrincipal principal,
-        UserManager<ApplicationUser> users, ResolvantaDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        UserManager<ApplicationUser> users, ResolvantaDbContext db, TimeProvider clock, AiOptions ai, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
         var user = await users.GetUserAsync(principal);
@@ -69,6 +69,8 @@ internal static class IncidentEndpoints
             CreatedAt = clock.GetUtcNow()
         };
         db.Incidents.Add(incident);
+        if (ai.AutoReplyEnabled && ai.CanUseOpenAi)
+            db.IncidentAiProposals.Add(IncidentAiProposal.Queue(incident.Id, true, incident.CreatedAt));
         db.IncidentEvents.Add(IncidentEvent.Capture(incident.Id, user.Id, incident.CreatedAt,
             IncidentEventKind.Created, null, new { incident.Status }, isPublic: true));
         await db.SaveChangesAsync(cancellationToken);

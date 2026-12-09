@@ -18,6 +18,7 @@ internal sealed class Article
     public Guid? ClientCompanyId { get; init; }
     public string DraftTitle { get; set; } = "";
     public string DraftBody { get; set; } = "";
+    public string? DraftAutoReply { get; set; }
     public bool DraftPending { get; set; } = true;
     public int? PublishedNumber { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -30,6 +31,7 @@ internal sealed class ArticleRevision
     public int Number { get; init; }
     public string Title { get; init; } = "";
     public string Body { get; init; } = "";
+    public string? AutoReply { get; init; }
     public Guid AuthorId { get; init; }
     public DateTimeOffset PublishedAt { get; init; }
 }

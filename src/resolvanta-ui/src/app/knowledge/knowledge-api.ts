@@ -19,6 +19,7 @@ export interface ArticleSummary {
 export interface PublishedArticle extends ArticleSummary {
   body: string;
   authorName?: string;
+  autoReply?: string | null;
 }
 
 export interface ManagedArticleSummary {
@@ -31,6 +32,7 @@ export interface ManagedArticleSummary {
 
 export interface ManagedArticle extends ManagedArticleSummary {
   draftBody: string;
+  draftAutoReply?: string | null;
   draftPending: boolean;
   version: number;
   companyName: string | null;
@@ -69,7 +71,7 @@ export class KnowledgeApi {
     return firstValueFrom(this.http.get<{ id: string; name: string }[]>(this.root + '/gestion/empresas', { params: { q } }));
   }
 
-  create(body: { title: string; body: string; audience: ArticleAudience; clientCompanyId: string | null }) {
+  create(body: { title: string; body: string; audience: ArticleAudience; clientCompanyId: string | null; autoReply: string }) {
     return this.write<{ id: string }>(this.root + '/gestion', body);
   }
 

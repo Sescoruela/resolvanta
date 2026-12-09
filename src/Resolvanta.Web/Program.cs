@@ -1,13 +1,24 @@
+using Microsoft.EntityFrameworkCore;
+using Resolvanta.Web;
 using Resolvanta.Web.Ai;
 using Resolvanta.Web.Identity;
 using Resolvanta.Web.Incidents;
 using Resolvanta.Web.Knowledge;
+using Resolvanta.Web.Persistence;
 
 var bootstrap = args is ["bootstrap-admin", _];
-var builder = WebApplication.CreateBuilder(bootstrap ? [] : args);
+var migrate = args is ["migrate"];
+var maintenance = bootstrap || migrate;
+var builder = WebApplication.CreateBuilder(maintenance ? [] : args);
 builder.Services.AddHealthChecks();
 
-var connectionString = builder.Configuration.GetConnectionString("Resolvanta");
+var render = builder.Configuration.GetValue<bool>("Deployment:Render");
+if (render && !maintenance)
+    RenderDeployment.ConfigureWeb(builder);
+
+var connectionString = render
+    ? RenderDeployment.DatabaseConnection(builder.Configuration)
+    : builder.Configuration.GetConnectionString("Resolvanta");
 var identityEnabled = !string.IsNullOrWhiteSpace(connectionString);
 if (identityEnabled)
 {
@@ -17,17 +28,25 @@ if (identityEnabled)
 }
 
 var app = builder.Build();
-if (bootstrap)
+if (maintenance)
 {
     if (!identityEnabled)
     {
-        Console.Error.WriteLine("Configura la conexión a PostgreSQL antes de crear el administrador.");
+        Console.Error.WriteLine("Configura la conexión a PostgreSQL antes de ejecutar el comando.");
         return 1;
     }
 
-    return await BootstrapAdmin.RunAsync(app.Services, args[1]);
+    if (bootstrap)
+        return await BootstrapAdmin.RunAsync(app.Services, args[1]);
+
+    await using var scope = app.Services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<ResolvantaDbContext>();
+    await database.Database.MigrateAsync();
+    return 0;
 }
 
+if (render)
+    app.UseForwardedHeaders();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 

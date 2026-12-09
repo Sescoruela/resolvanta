@@ -1,0 +1,88 @@
+x-render-service: &render-service
+  image: ${RES23_IMAGE:?}
+  environment:
+    ASPNETCORE_ENVIRONMENT: Production
+    Deployment__Render: 'true'
+    RENDER_EXTERNAL_URL: ${RES23_ORIGIN:-https://127.0.0.1}
+    RenderDatabase__Host: postgres
+    RenderDatabase__Name: resolvanta_demo
+    RenderDatabase__User: resolvanta
+    RenderDatabase__Password: ${RES23_DB_PASSWORD:?}
+    Access__KeysPath: /var/lib/resolvanta/keys
+    IncidentAttachments__Directory: /var/lib/resolvanta/attachments
+    Smtp__Host: mailpit
+    Smtp__Port: '1025'
+    Smtp__Security: StartTls
+    Smtp__From: demo@example.test
+    SSL_CERT_FILE: /fixture/ca.crt
+    Ai__Provider: Disabled
+    Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: resolvanta_demo
+      POSTGRES_USER: resolvanta
+      POSTGRES_PASSWORD: ${RES23_DB_PASSWORD:?}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        install -m 0600 -o postgres -g postgres /fixture/server.key /tmp/server.key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/fixture/server.crt -c ssl_key_file=/tmp/server.key
+    volumes:
+      - type: bind
+        source: ${RES23_FIXTURE:?}
+        target: /fixture
+        read_only: true
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -h, '127.0.0.1', -U, resolvanta, -d, resolvanta_demo]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_SMTP_TLS_CERT: /fixture/server.crt
+      MP_SMTP_TLS_KEY: /fixture/server.key
+      MP_SMTP_REQUIRE_STARTTLS: 'true'
+    volumes:
+      - type: bind
+        source: ${RES23_FIXTURE:?}
+        target: /fixture
+        read_only: true
+    ports:
+      - '127.0.0.1::8025'
+
+  proxy:
+    image: nginx:alpine
+    volumes:
+      - type: bind
+        source: ${RES23_FIXTURE:?}
+        target: /fixture
+        read_only: true
+      - type: bind
+        source: ${RES23_FIXTURE:?}/proxy.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+    ports:
+      - '127.0.0.1::443'
+
+  prepare:
+    <<: *render-service
+
+  app:
+    <<: *render-service
+    volumes:
+      - type: bind
+        source: ${RES23_FIXTURE:?}
+        target: /fixture
+        read_only: true
+      - private-files:/var/lib/resolvanta
+
+volumes:
+  database:
+  private-files:

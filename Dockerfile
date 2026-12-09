@@ -16,9 +16,10 @@ RUN dotnet publish Resolvanta.Web/Resolvanta.Web.csproj -c Release --no-restore 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=publish /app/ ./
+COPY --chmod=755 src/Resolvanta.Web/container-entrypoint.sh /usr/local/bin/resolvanta
+ENV HOME=/home/app
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV IncidentAttachments__Directory=/var/lib/resolvanta/attachments
 RUN mkdir -p /var/lib/resolvanta/attachments && chown "$APP_UID" /var/lib/resolvanta/attachments
 EXPOSE 8080
-USER $APP_UID
-ENTRYPOINT ["dotnet", "Resolvanta.Web.dll"]
+ENTRYPOINT ["/usr/local/bin/resolvanta"]

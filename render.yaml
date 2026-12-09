@@ -1,0 +1,72 @@
+projects:
+  - name: Resolvanta
+    environments:
+      - name: Demo
+        services:
+          - type: web
+            name: resolvanta-demo
+            runtime: docker
+            branch: main
+            region: frankfurt
+            plan: 0.5c-512mb
+            autoDeployTrigger: 'off'
+            dockerfilePath: ./Dockerfile
+            dockerContext: .
+            preDeployCommand: dotnet /app/Resolvanta.Web.dll migrate
+            healthCheckPath: /healthz
+            disk:
+              name: demo-private-files
+              mountPath: /var/lib/resolvanta
+              sizeGB: 1
+            envVars:
+              - key: ASPNETCORE_ENVIRONMENT
+                value: Production
+              - key: PORT
+                value: '8080'
+              - key: Deployment__Render
+                value: 'true'
+              - key: Access__KeysPath
+                value: /var/lib/resolvanta/keys
+              - key: IncidentAttachments__Directory
+                value: /var/lib/resolvanta/attachments
+              - key: RenderDatabase__Host
+                fromDatabase:
+                  name: resolvanta-demo-db
+                  property: host
+              - key: RenderDatabase__Port
+                fromDatabase:
+                  name: resolvanta-demo-db
+                  property: port
+              - key: RenderDatabase__Name
+                fromDatabase:
+                  name: resolvanta-demo-db
+                  property: database
+              - key: RenderDatabase__User
+                fromDatabase:
+                  name: resolvanta-demo-db
+                  property: user
+              - key: RenderDatabase__Password
+                fromDatabase:
+                  name: resolvanta-demo-db
+                  property: password
+              - key: Smtp__Host
+                sync: false
+              - key: Smtp__From
+                sync: false
+              - key: Smtp__Username
+                sync: false
+              - key: Smtp__Password
+                sync: false
+              - key: Smtp__Port
+                value: '587'
+              - key: Smtp__Security
+                value: StartTls
+              - key: Ai__Provider
+                value: Disabled
+        databases:
+          - name: resolvanta-demo-db
+            databaseName: resolvanta_demo
+            region: frankfurt
+            plan: 0.1c-256mb
+            postgresMajorVersion: '18'
+            ipAllowList: []

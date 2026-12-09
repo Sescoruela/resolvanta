@@ -1,0 +1,107 @@
+<header class="page-head">
+  <div>
+    <h1>{{ session.heading() }}</h1>
+    <p class="muted">
+      @if (session.technician()) { Organiza y atiende las solicitudes de soporte. }
+      @else if (session.admin()) { Consulta el estado y el responsable de las incidencias. }
+      @else if (session.user()?.clientCompanyId) { Consulta y sigue las solicitudes de tu empresa. }
+      @else { Abre y sigue tus solicitudes internas de soporte. }
+    </p>
+  </div>
+  @if (session.canOpen()) {
+    <a class="button" routerLink="/incidencias/nueva">Nueva incidencia</a>
+  }
+</header>
+
+<form class="panel filters" (ngSubmit)="search()">
+  <label class="field search">
+    <span>Buscar</span>
+    <input name="q" type="search" maxlength="160" [placeholder]="session.canOpen() ? 'Título o código' : 'Código'" [(ngModel)]="draft.q" />
+  </label>
+  <label class="field">
+    <span>Estado</span>
+    <select name="status" [(ngModel)]="draft.status">
+      <option value="">Todos los estados</option>
+      @for (status of statuses; track status) {
+        <option [value]="status">{{ statusLabels[status] }}</option>
+      }
+    </select>
+  </label>
+  @if (session.canOpen()) {
+    <label class="field">
+      <span>Prioridad</span>
+      <select name="priority" [(ngModel)]="draft.priority">
+        <option value="">Todas las prioridades</option>
+        @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ priorityLabels[priority] }}</option>
+        }
+      </select>
+    </label>
+  }
+  @if (session.technician() || session.admin()) {
+    <label class="field">
+      <span>Asignación</span>
+      <select name="assignment" [(ngModel)]="draft.assignment">
+        <option value="">Todas las incidencias</option>
+        @if (session.technician()) {
+          <option value="mine">Asignadas a mí</option>
+        }
+        <option value="assigned">Con responsable</option>
+        <option value="unassigned">Sin asignar</option>
+      </select>
+    </label>
+  }
+  <div class="actions">
+    <button class="button" type="submit" [disabled]="loading()">Aplicar filtros</button>
+    <button class="button secondary" type="button" [disabled]="loading()" (click)="clear()">Limpiar</button>
+  </div>
+</form>
+
+@if (error()) {
+  <p class="notice notice-error" role="alert">{{ error() }}</p>
+}
+
+<section class="panel results" [class.assignment-only]="!session.canOpen()" aria-label="Resultados">
+  <header class="result-head">
+    <h2>Listado de incidencias</h2>
+    <p class="muted" aria-live="polite">{{ tickets().length }} {{ tickets().length === 1 ? 'incidencia mostrada' : 'incidencias mostradas' }}</p>
+  </header>
+  @if (tickets().length) {
+    <div class="ticket-grid headings" aria-hidden="true">
+      <span>Incidencia</span><span>Estado</span>@if (session.canOpen()) { <span>Prioridad</span> }<span>Responsable</span>
+    </div>
+    <ul class="ticket-list">
+      @for (ticket of tickets(); track ticket.id) {
+        <li>
+          <a class="ticket-grid ticket" [routerLink]="['/incidencias', ticket.id]">
+            <span class="summary">
+              <span class="code">{{ ticket.code }}</span>
+              @if (ticket.title) { <strong>{{ ticket.title }}</strong> }
+              @if (session.technician() || session.admin()) { <small>{{ ticket.clientCompanyName || 'Interna' }}</small> }
+              @if (ticket.createdAt) {
+                <small>{{ ticket.createdAt | date: 'dd/MM/yyyy' }}</small>
+              }
+            </span>
+            <span class="status" [attr.data-status]="ticket.status">{{ statusLabels[ticket.status] }}</span>
+            @if (session.canOpen()) {
+              <span class="field-value ticket-priority" [class.priority-high]="ticket.priority === 'Critical' || ticket.priority === 'High'">
+                {{ ticket.priority ? priorityLabels[ticket.priority] : '—' }}
+              </span>
+            }
+            <span class="field-value">{{ ticket.assigneeName || 'Sin asignar' }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else if (!loading() && !error()) {
+    <p class="empty">No hay incidencias que coincidan con los filtros.</p>
+  }
+  @if (loading()) {
+    <p class="loading" role="status">Cargando incidencias…</p>
+  }
+  @if (next() !== null) {
+    <div class="result-more">
+      <button class="button secondary" type="button" [disabled]="loading()" (click)="loadMore()">Cargar más</button>
+    </div>
+  }
+</section>

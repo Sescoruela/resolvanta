@@ -2,6 +2,8 @@ import { Routes } from '@angular/router';
 import { HomePage } from './home';
 import { AccessPage } from './access/access-page';
 import { AccountPage } from './access/account-page';
+import { IncidentSession } from './incidents/incident-session';
+import { IncidentWorkspace } from './incidents/incident-workspace';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: HomePage },
@@ -10,5 +12,15 @@ export const routes: Routes = [
   { path: 'recuperar', component: AccessPage, data: { mode: 'recover' } },
   { path: 'restablecer', component: AccessPage, data: { mode: 'reset' } },
   { path: 'cuenta', component: AccountPage },
+  {
+    path: 'incidencias',
+    component: IncidentWorkspace,
+    providers: [IncidentSession],
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./incidents/incident-list').then((m) => m.IncidentList) },
+      { path: 'nueva', loadComponent: () => import('./incidents/incident-create').then((m) => m.IncidentCreate) },
+      { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
+    ],
+  },
   { path: '**', redirectTo: '' },
 ];

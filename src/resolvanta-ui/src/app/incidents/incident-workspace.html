@@ -1,0 +1,34 @@
+<div class="workspace">
+  <aside class="rail">
+    <a class="brand" routerLink="/incidencias">
+      <span class="brand-mark" aria-hidden="true">R</span>
+      <span>Resolvanta</span>
+    </a>
+    @if (session.user(); as user) {
+      <nav aria-label="Menú principal">
+        <a routerLink="/incidencias" routerLinkActive="current">Incidencias</a>
+        <a routerLink="/cuenta">Mi cuenta</a>
+      </nav>
+      <div class="rail-account">
+        <span>{{ user.name }}</span>
+        <button type="button" class="rail-logout" [disabled]="leaving()" (click)="logout()">Cerrar sesión</button>
+      </div>
+    }
+  </aside>
+  <main class="workspace-content">
+    @if (error()) {
+      <div class="notice notice-error" role="alert">
+        <span>{{ error() }}</span>
+        @if (!session.user()) {
+          <button type="button" class="button secondary" (click)="load()">Reintentar</button>
+        }
+      </div>
+    }
+    @if (loading()) {
+      <p class="loading" role="status">Cargando sesión…</p>
+    }
+    @if (session.user()) {
+      <router-outlet />
+    }
+  </main>
+</div>

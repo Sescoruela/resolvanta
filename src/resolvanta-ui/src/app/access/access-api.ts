@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 export interface AccountSession {
+  id: string;
   name: string;
   email: string;
   roles: string[];

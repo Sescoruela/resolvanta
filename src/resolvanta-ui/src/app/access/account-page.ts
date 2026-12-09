@@ -13,6 +13,7 @@ import { AccessApi, AccountSession } from './access-api';
       @if (session(); as user) {
         <p>{{ user.name }}</p>
         <p>{{ user.email }}</p>
+        <p><a routerLink="/incidencias">Ir a incidencias</a></p>
         @if (companyName(); as company) {
           <p>{{ company }}</p>
         }

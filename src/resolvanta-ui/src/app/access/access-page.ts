@@ -57,7 +57,7 @@ export class AccessPage {
       if (this.mode === 'recover') {
         this.message.set('Si la cuenta puede recuperar el acceso, recibirás un correo.');
       } else {
-        await this.router.navigateByUrl(this.mode === 'login' ? '/cuenta' : '/acceder');
+        await this.router.navigateByUrl(this.mode === 'login' ? '/incidencias' : '/acceder');
       }
     } catch (failure) {
       this.error.set(this.describeError(failure));

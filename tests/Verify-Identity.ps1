@@ -304,7 +304,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     Send-Request $base "$incidentPath/$($internal.id)" $employee 200 | Out-Null
     Send-Request $base "$incidentPath/$($otherInternal.id)" $technician 200 | Out-Null
     $adminIncident = Send-Request $base "$incidentPath/$($firstIncident.id)" $admin 200
-    if (Compare-Object @('id','status','clientCompanyId','assigneeId','version','code') @($adminIncident.PSObject.Properties.Name)) {
+    if (Compare-Object @('id','status','clientCompanyId','clientCompanyName','assigneeId','version','code') @($adminIncident.PSObject.Properties.Name)) {
         throw 'La vista de asignación expuso campos de contenido.'
     }
 
@@ -338,6 +338,40 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     }
     Verify-IncidentWorkflow $incidentFixture
     Verify-IncidentConversation $incidentFixture
+
+    $codeFilter = '/api/incidencias?q=' + [Uri]::EscapeDataString($firstIncident.code)
+    $byCode = Send-Request $base $codeFilter $client 200
+    $hiddenCode = Send-Request $base $codeFilter $secondClient 200
+    $adminCode = Send-Request $base $codeFilter $admin 200
+    if (@($byCode.items).Count -ne 1 -or $byCode.items[0].id -cne $firstIncident.id -or
+        @($hiddenCode.items).Count -ne 0 -or @($adminCode.items).Count -ne 1 -or $adminCode.items[0].title) {
+        throw 'La búsqueda por código no respeta el ámbito.'
+    }
+    $titleFilter = '/api/incidencias?q=' + [Uri]::EscapeDataString('INCIDENCIA CORREGIDA')
+    $title = Send-Request $base $titleFilter $client 200
+    $privateTitle = Send-Request $base $titleFilter $admin 200
+    $foreignTitle = Send-Request $base $titleFilter $secondClient 200
+    $literalWildcard = Send-Request $base '/api/incidencias?q=%25' $client 200
+    if (@($title.items).Count -ne 1 -or $title.items[0].id -cne $firstIncident.id -or
+        @($privateTitle.items).Count -ne 0 -or @($foreignTitle.items).Count -ne 0 -or @($literalWildcard.items).Count -ne 0) {
+        throw 'La búsqueda por título expone datos o interpreta comodines introducidos por el usuario.'
+    }
+    $filter = '/api/incidencias?status=InProgress&priority=Critical&assignment=assigned'
+    $techFiltered = Send-Request $base $filter $technician 200
+    $adminFiltered = Send-Request $base $filter $admin 200
+    if (@($techFiltered.items).Count -ne 1 -or $techFiltered.items[0].id -cne $firstIncident.id -or
+        -not $techFiltered.items[0].assigneeName -or @($adminFiltered.items).Count -ne 0) {
+        throw 'Los filtros de estado, prioridad y asignación no respetan la proyección autorizada.'
+    }
+    Send-Request $base '/api/incidencias?assignment=invalid' $client 400
+    Send-Request $base '/api/incidencias/tecnicos' $client 403
+    Send-Request $base '/api/incidencias/tecnicos' $anonymous 401
+    $roster = @(Send-Request $base '/api/incidencias/tecnicos' $admin 200)
+    if ($technicianUser.id -cnotin @($roster.id) -or $employeeUser.id -cin @($roster.id) -or
+        (Compare-Object @('id','name') @($roster[0].PSObject.Properties.Name))) {
+        throw 'La lista para asignar no se limita a los técnicos activos y sus datos básicos.'
+    }
+    'PASS: búsqueda, filtros combinados y lista de técnicos sin fugas de información.'
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

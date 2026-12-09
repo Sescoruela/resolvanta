@@ -1,0 +1,95 @@
+<section class="panel conversation" aria-label="Actividad de la incidencia">
+  <div class="tabs" aria-label="Vistas de actividad">
+    <button type="button" [attr.aria-pressed]="tab() === 'comments'" (click)="select('comments')">Conversación</button>
+    <button type="button" [attr.aria-pressed]="tab() === 'history'" (click)="select('history')">Historial</button>
+  </div>
+
+  @if (error()) {
+    <div class="notice notice-error" role="alert">
+      <span>{{ error() }}</span>
+      @if (conflict()) {
+        <button class="button secondary" type="button" (click)="refreshConflict()">Actualizar conversación</button>
+      }
+    </div>
+  }
+  @if (loading()) { <p class="loading" role="status">Cargando actividad…</p> }
+
+  @if (tab() === 'comments') {
+    @if (notes().length) {
+      <ol class="timeline">
+        @for (comment of notes(); track comment.id) {
+          <li class="entry" [class.internal]="comment.isInternal">
+            <div class="entry-meta">
+              <strong>{{ comment.authorName }}</strong>
+              @if (comment.isInternal) { <span class="internal-label">Nota interna</span> }
+              <time [attr.datetime]="comment.createdAt">{{ comment.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
+              @if (comment.editedAt) { <small>Editado</small> }
+            </div>
+            <p class="content-text">{{ comment.body }}</p>
+            @if (editable() && !editing && comment.authorId === session.user()?.id) {
+              <button class="text-button" type="button" (click)="beginEdit(comment)">Editar comentario</button>
+            }
+          </li>
+        }
+      </ol>
+    } @else if (!loading() && !error()) {
+      <p class="empty">Todavía no hay comentarios.</p>
+    }
+    @if (commentNext() !== null) {
+      <button class="button secondary" type="button" [disabled]="loading()" (click)="loadMore()">Cargar más comentarios</button>
+    }
+    @if (editing && editable()) {
+      <form class="composer stack" (ngSubmit)="saveEdit()">
+        <label class="field"><span>Editar comentario</span><textarea name="editBody" maxlength="4000" [(ngModel)]="draft" required></textarea></label>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="saving() || !draft.trim()">Guardar comentario</button>
+          <button class="button secondary" type="button" (click)="editing = null">Cancelar edición</button>
+        </div>
+      </form>
+    }
+    @if (editable()) {
+      <form class="composer stack" (ngSubmit)="addComment()">
+        <label class="field">
+          <span>{{ internal ? 'Nota de soporte' : 'Comentario' }}</span>
+          <textarea name="body" maxlength="4000" [(ngModel)]="body" required></textarea>
+        </label>
+        @if (session.technician()) {
+          <label class="check"><input type="checkbox" name="internal" [(ngModel)]="internal" /> Nota interna</label>
+        }
+        <button class="button" type="submit" [disabled]="saving() || !body.trim()">
+          {{ internal ? 'Añadir nota interna' : 'Publicar comentario' }}
+        </button>
+      </form>
+    }
+  } @else {
+    @if (events().length) {
+      <ol class="timeline">
+        @for (event of events(); track event.id) {
+          <li class="entry">
+            <div class="entry-meta">
+              <strong>{{ label(event) }}</strong>
+              <time [attr.datetime]="event.createdAt">{{ event.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
+            </div>
+            <small>{{ event.actorName }}</small>
+            @if (state(event.newValues?.['status']); as status) {
+              <p class="content-text">
+                @if (state(event.previousValues?.['status']); as prior) { {{ prior }} → }
+                {{ status }}
+              </p>
+            }
+            @if (event.publicNote) { <p class="content-text">{{ event.publicNote }}</p> }
+            @if (event.internalNote) { <p class="content-text internal-label">{{ event.internalNote }}</p> }
+            @if (event.kind === 'CommentEdited' && text(event.previousValues?.['body']); as previous) {
+              <details><summary>Versión anterior</summary><p class="content-text">{{ previous }}</p></details>
+            }
+          </li>
+        }
+      </ol>
+    } @else if (!loading() && !error()) {
+      <p class="empty">Todavía no hay actividad registrada.</p>
+    }
+    @if (historyNext() !== null) {
+      <button class="button secondary" type="button" [disabled]="loading()" (click)="loadMore()">Cargar más actividad</button>
+    }
+  }
+</section>

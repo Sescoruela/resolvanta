@@ -1,0 +1,129 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+export type Status = 'New' | 'InProgress' | 'WaitingForRequester' | 'Resolved' | 'Closed' | 'Cancelled';
+export type Level = 'Low' | 'Medium' | 'High';
+export type Priority = Level | 'Critical';
+export type Assignment = '' | 'mine' | 'assigned' | 'unassigned';
+
+export interface Incident {
+  id: string;
+  code: string;
+  status: Status;
+  clientCompanyId: string | null;
+  clientCompanyName?: string;
+  assigneeId: string | null;
+  assigneeName?: string;
+  version: number;
+  title?: string;
+  description?: string;
+  createdById?: string;
+  requesterId?: string;
+  createdAt?: string;
+  impact?: Level;
+  urgency?: Level;
+  calculatedPriority?: Priority;
+  priority?: Priority;
+  solution?: string;
+  pendingInformation?: string;
+}
+
+export interface Comment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  version: number;
+}
+
+export interface HistoryItem {
+  id: string;
+  kind: string;
+  actorName: string;
+  createdAt: string;
+  isPublic: boolean;
+  publicNote?: string | null;
+  internalNote?: string;
+  previousValues?: Record<string, unknown>;
+  newValues?: Record<string, unknown>;
+}
+
+export interface IncidentFilters {
+  q: string;
+  status: Status | '';
+  priority: Priority | '';
+  assignment: Assignment;
+}
+
+export interface OffsetPage<T> {
+  items: T[];
+  nextOffset: number | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class IncidentApi {
+  private readonly http = inject(HttpClient);
+  private readonly root = '/api/incidencias';
+
+  list(filters: IncidentFilters, before: number | null = null) {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params = params.set(key, value);
+    }
+    if (before !== null) params = params.set('before', before);
+    return firstValueFrom(
+      this.http.get<{ items: Incident[]; nextBefore: number | null }>(this.root, { params }),
+    );
+  }
+
+  get(id: string) {
+    return firstValueFrom(this.http.get<Incident>(`${this.root}/${id}`));
+  }
+
+  technicians() {
+    return firstValueFrom(this.http.get<{ id: string; name: string }[]>(`${this.root}/tecnicos`));
+  }
+
+  create(body: { title: string; description: string }) {
+    return this.write<Incident>(this.root, body);
+  }
+
+  change(id: string, operation: 'asignar' | 'editar' | 'prioridad' | 'estado', body: object) {
+    return this.write<{ version: number }>(`${this.root}/${id}/${operation}`, body);
+  }
+
+  comments(id: string, offset = 0) {
+    return this.page<Comment>(id, 'comentarios', offset);
+  }
+
+  getComment(id: string, commentId: string) {
+    return firstValueFrom(this.http.get<Comment>(`${this.root}/${id}/comentarios/${commentId}`));
+  }
+
+  history(id: string, offset = 0) {
+    return this.page<HistoryItem>(id, 'historial', offset);
+  }
+
+  comment(id: string, body: string, isInternal: boolean) {
+    return this.write<Comment>(`${this.root}/${id}/comentarios`, { body, isInternal });
+  }
+
+  editComment(id: string, commentId: string, body: string, version: number) {
+    return this.write<Comment>(`${this.root}/${id}/comentarios/${commentId}/editar`, { body, version });
+  }
+
+  private page<T>(id: string, resource: string, offset: number) {
+    return firstValueFrom(this.http.get<OffsetPage<T>>(`${this.root}/${id}/${resource}`, {
+      params: { offset },
+    }));
+  }
+
+  private async write<T>(path: string, body: object): Promise<T> {
+    await firstValueFrom(this.http.get('/api/auth/csrf', { responseType: 'text' }));
+    return firstValueFrom(this.http.post<T>(path, body));
+  }
+}

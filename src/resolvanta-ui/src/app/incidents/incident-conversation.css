@@ -1,0 +1,16 @@
+.conversation { display: grid; gap: .75rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--border); }
+.tabs button { padding: .6rem .8rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-weight: 720; cursor: pointer; }
+.tabs button[aria-pressed='true'] { color: var(--ink); border-color: #39946d; }
+.timeline { list-style: none; display: grid; gap: .7rem; margin: 0; padding: 0; }
+.entry { display: grid; gap: .45rem; border: 1px solid var(--border); border-radius: .55rem; padding: .8rem; min-width: 0; }
+.entry.internal { border-color: #ebd9ae; background: #fffaed; }
+.entry-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; }
+.entry-meta strong { overflow-wrap: anywhere; }
+.entry-meta time { font-size: .79rem; color: var(--muted); }
+.internal-label { color: #745515; font-size: .79rem; font-weight: 690; }
+.text-button { border: 0; padding: .15rem 0; background: none; color: var(--primary); justify-self: start; text-decoration: underline; cursor: pointer; }
+.composer { border-top: 1px solid var(--border); margin-top: .35rem; padding-top: .85rem; }
+.check { display: flex; align-items: center; gap: .4rem; width: fit-content; }
+.check input { width: 1rem; height: 1rem; accent-color: var(--primary); }
+details summary { width: fit-content; cursor: pointer; color: var(--primary); font-weight: 620; }

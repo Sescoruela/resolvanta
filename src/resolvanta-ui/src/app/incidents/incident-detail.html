@@ -1,0 +1,145 @@
+<a class="back" routerLink="/incidencias">Volver a incidencias</a>
+@if (error()) {
+  <div class="notice notice-error" role="alert">
+    <span>{{ error() }}</span>
+    @if (conflict() || !ticket()) {
+      <button class="button secondary" type="button" [disabled]="loading()" (click)="refresh()">Actualizar incidencia</button>
+    }
+  </div>
+}
+@if (loading() && !ticket()) {
+  <p class="loading" role="status">Cargando incidencia…</p>
+}
+@if (ticket(); as current) {
+  <header class="page-head detail-head">
+    <div>
+      @if (current.title) { <p class="code">{{ current.code }}</p> }
+      <h1>{{ current.title || current.code }}</h1>
+    </div>
+    <span class="status" [attr.data-status]="current.status">{{ statusLabels[current.status] }}</span>
+  </header>
+
+  <div class="detail-grid">
+    <div class="detail-main">
+      @if (current.title) {
+        <section class="panel stack">
+          <div class="section-head">
+            <h2>Descripción</h2>
+            @if (canEdit() && !editing()) {
+              <button type="button" class="button secondary" (click)="startEdit()">Editar descripción</button>
+            }
+          </div>
+          @if (editing() && canEdit()) {
+            <form class="stack" (ngSubmit)="edit()">
+              <label class="field"><span>Título</span><input name="editTitle" [(ngModel)]="titleDraft" maxlength="160" required /></label>
+              <label class="field"><span>Descripción</span><textarea name="editDescription" [(ngModel)]="descriptionDraft" maxlength="8000" required></textarea></label>
+              <div class="actions">
+                <button class="button" type="submit" [disabled]="saving() || !titleDraft.trim() || !descriptionDraft.trim()">Guardar descripción</button>
+                <button class="button secondary" type="button" (click)="editing.set(false)">Cancelar</button>
+              </div>
+            </form>
+          } @else {
+            <p class="content-text">{{ current.description }}</p>
+          }
+          @if (current.pendingInformation) {
+            <div class="notice"><h3>Información solicitada</h3><p class="content-text">{{ current.pendingInformation }}</p></div>
+          }
+          @if (current.solution) {
+            <div class="notice"><h3>Solución</h3><p class="content-text">{{ current.solution }}</p></div>
+          }
+        </section>
+
+        <app-incident-conversation [ticket]="current" (changed)="refresh()" />
+      }
+    </div>
+
+    <aside class="detail-side" aria-label="Datos y acciones de la incidencia">
+      <section class="panel stack">
+        <h2>Datos de la incidencia</h2>
+        <dl class="facts">
+          @if (session.technician() || session.admin()) {
+            <div><dt>Empresa</dt><dd>{{ current.clientCompanyName || 'Incidencia interna' }}</dd></div>
+          }
+          <div><dt>Responsable</dt><dd>{{ current.assigneeName || 'Sin asignar' }}</dd></div>
+          @if (current.title) {
+            <div><dt>Prioridad</dt><dd>{{ current.priority ? priorityLabels[current.priority] : 'Pendiente de clasificar' }}</dd></div>
+          }
+          @if (current.createdAt) {
+            <div><dt>Fecha de apertura</dt><dd>{{ current.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+          }
+        </dl>
+        @if (active() && session.technician() && !current.assigneeId) {
+          <button type="button" class="button" [disabled]="saving() || loading()" (click)="assign(session.user()!.id)">Tomar incidencia</button>
+        }
+        @if (active() && session.admin() && technicians().length) {
+          <form class="stack" (ngSubmit)="assign(assignee)">
+            <label class="field">
+              <span>Asignar responsable</span>
+              <select name="assignee" [(ngModel)]="assignee">
+                <option value="">Selecciona un técnico</option>
+                @for (technician of technicians(); track technician.id) {
+                  <option [value]="technician.id">{{ technician.name }}</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="button secondary" [disabled]="saving() || !assignee">Asignar</button>
+          </form>
+        }
+      </section>
+
+      @if (session.technician() && active()) {
+        <form class="panel stack" (ngSubmit)="classify()">
+          <h2>Clasificar prioridad</h2>
+          <div class="paired">
+            <label class="field">
+              <span>Impacto</span>
+              <select name="impact" [(ngModel)]="impact">
+                @for (level of levels; track level) { <option [value]="level">{{ levelLabels[level] }}</option> }
+              </select>
+            </label>
+            <label class="field">
+              <span>Urgencia</span>
+              <select name="urgency" [(ngModel)]="urgency">
+                @for (level of levels; track level) { <option [value]="level">{{ levelLabels[level] }}</option> }
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>Ajuste manual</span>
+            <select name="priority" [(ngModel)]="priority">
+              <option value="">Usar cálculo automático</option>
+              @for (level of priorities; track level) { <option [value]="level">{{ priorityLabels[level] }}</option> }
+            </select>
+          </label>
+          @if (priority) {
+            <label class="field">
+              <span>Motivo del ajuste</span>
+              <textarea name="priorityReason" [(ngModel)]="reason" maxlength="4000" required></textarea>
+            </label>
+          }
+          <button type="submit" class="button secondary" [disabled]="saving() || (!!priority && !reason.trim())">Guardar prioridad</button>
+        </form>
+      }
+
+      @if (options().length) {
+        <form class="panel stack" (ngSubmit)="transition()">
+          <h2>Cambiar estado</h2>
+          <label class="field">
+            <span>Nuevo estado</span>
+            <select name="status" [(ngModel)]="nextStatus">
+              <option value="">Selecciona un estado</option>
+              @for (status of options(); track status) { <option [value]="status">{{ statusLabels[status] }}</option> }
+            </select>
+          </label>
+          @if (detailLabel()) {
+            <label class="field">
+              <span>{{ detailLabel() }}</span>
+              <textarea name="transitionDetail" [(ngModel)]="detail" maxlength="4000" required></textarea>
+            </label>
+          }
+          <button type="submit" class="button" [disabled]="saving() || !nextStatus || (!!detailLabel() && !detail.trim())">Guardar estado</button>
+        </form>
+      }
+    </aside>
+  </div>
+}

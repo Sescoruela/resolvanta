@@ -99,6 +99,10 @@ La respuesta del alta devuelve `201`, los datos de la incidencia y su ruta en `L
 
 La empresa se determina con la cuenta del solicitante. El listado y el detalle se restringen a los permisos de la sesión. La vista del administrador sin permisos de contenido muestra la referencia, el estado y la empresa. La creación, paginación y separación entre empresas se comprueban con la prueba de integración documentada arriba.
 
+Desde Angular, abre `/incidencias` para consultar la bandeja, crear solicitudes y abrir el detalle. El técnico puede asignarse un caso, clasificarlo y cambiar su estado. El administrador dispone de la bandeja de asignación. El detalle muestra la conversación y el historial de acuerdo con el rol.
+
+El listado admite `q` (título o código), `status`, `priority` y `assignment` (`mine`, `assigned` o `unassigned`). El servidor aplica los permisos a los resultados y a los campos que se pueden buscar. La lista de técnicos activos para asignar se consulta en `GET /api/incidencias/tecnicos` con el rol administrador.
+
 ### Cambios de una incidencia
 
 Cada solicitud usa `POST`, requiere el token CSRF e incluye la `version` devuelta por la última lectura o escritura. Una escritura correcta devuelve la versión nueva. Si otra persona cambió la incidencia mientras la editabas, la respuesta es `409`. Vuelve a consultar la incidencia antes de decidir si aplicas el cambio.

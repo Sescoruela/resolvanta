@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ internal static class IncidentEndpoints
         incidents.MapPost("", CreateAsync);
         incidents.MapGet("", ListAsync);
         incidents.MapGet("/{id:guid}", GetAsync);
+        incidents.MapGet("/tecnicos", TechniciansAsync)
+            .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Administrator));
         incidents.MapChanges();
         incidents.MapConversation();
     }
@@ -62,18 +65,23 @@ internal static class IncidentEndpoints
             IncidentEventKind.Created, null, new { incident.Status }, isPublic: true));
         await db.SaveChangesAsync(cancellationToken);
 
-        var detail = new IncidentView(incident.Id, incident.Number, incident.Status, incident.ClientCompanyId,
-            incident.AssigneeId, incident.Version, incident.Title, incident.Description, incident.CreatedById,
+        var detail = new IncidentView(incident.Id, incident.Number, incident.Status, incident.ClientCompanyId, null,
+            incident.AssigneeId, null, incident.Version, incident.Title, incident.Description, incident.CreatedById,
             incident.RequesterId, incident.CreatedAt, incident.Impact, incident.Urgency, incident.CalculatedPriority,
             incident.Priority, incident.Solution, incident.PendingInformation);
         return Results.Created($"/api/incidencias/{incident.Id:D}", detail);
     }
 
-    private static async Task<IResult> ListAsync(int? limit, long? before, HttpContext http, ClaimsPrincipal principal,
+    private static async Task<IResult> ListAsync(int? limit, long? before, string? q, IncidentStatus? status,
+        IncidentPriority? priority, string? assignment, HttpContext http, ClaimsPrincipal principal,
         UserManager<ApplicationUser> users, ResolvantaDbContext db, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
-        if (limit is <= 0 or > 100 || before is <= 0)
+        var term = q?.Trim();
+        if (limit is <= 0 or > 100 || before is <= 0 || term is { Length: > Incident.TitleLimit } ||
+            (status is IncidentStatus requestedStatus && !Enum.IsDefined(requestedStatus)) ||
+            (priority is IncidentPriority requestedPriority && !Enum.IsDefined(requestedPriority)) ||
+            assignment is not (null or "mine" or "assigned" or "unassigned"))
             return Results.BadRequest();
 
         var user = await users.GetUserAsync(principal);
@@ -81,12 +89,40 @@ internal static class IncidentEndpoints
             return Results.Unauthorized();
 
         var pageSize = limit ?? 20;
-        var candidates = db.Incidents.AsNoTracking();
+        var access = IncidentAccess.Resolve(principal, user);
+        var source = db.Incidents.AsNoTracking();
+        var content = access.WithContent(source);
+        var candidates = access.Administrator ? source : content;
         if (before is long cursor)
             candidates = candidates.Where(incident => incident.Number < cursor);
+        if (status is IncidentStatus state)
+            candidates = candidates.Where(incident => incident.Status == state);
+        if (priority is IncidentPriority level)
+        {
+            var matches = content.Where(incident => incident.Priority == level).Select(incident => incident.Id);
+            candidates = candidates.Where(incident => matches.Contains(incident.Id));
+        }
+        if (term is { Length: > 0 })
+        {
+            var code = term.StartsWith("SUP-", StringComparison.OrdinalIgnoreCase) ? term[4..] : term;
+            var number = long.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                ? (long?)parsed : null;
+            var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            var titles = content.Where(incident => EF.Functions.ILike(incident.Title, pattern, "\\"))
+                .Select(incident => incident.Id);
+            candidates = candidates.Where(incident => incident.Number == number || titles.Contains(incident.Id));
+        }
+        var userId = access.UserId;
+        candidates = assignment switch
+        {
+            "mine" => candidates.Where(incident => incident.AssigneeId == userId),
+            "assigned" => candidates.Where(incident => incident.AssigneeId != null),
+            "unassigned" => candidates.Where(incident => incident.AssigneeId == null),
+            _ => candidates
+        };
 
-        var rows = await VisibleIncidents(candidates.OrderByDescending(incident => incident.Number),
-                principal, user, includeDescription: false)
+        var rows = await Project(candidates.OrderByDescending(incident => incident.Number), db, access,
+                includeDescription: false)
             .Take(pageSize + 1).ToListAsync(cancellationToken);
         var more = rows.Count > pageSize;
         if (more)
@@ -102,18 +138,33 @@ internal static class IncidentEndpoints
         if (user is null)
             return Results.Unauthorized();
 
-        var candidates = db.Incidents.AsNoTracking().Where(incident => incident.Id == id);
-        var incident = await VisibleIncidents(candidates, principal, user, includeDescription: true)
+        var access = IncidentAccess.Resolve(principal, user);
+        var source = db.Incidents.AsNoTracking().Where(incident => incident.Id == id);
+        var visible = access.Administrator ? source : access.WithContent(source);
+        var incident = await Project(visible, db, access, includeDescription: true)
             .SingleOrDefaultAsync(cancellationToken);
         return incident is null ? Results.NotFound() : Results.Ok(incident);
     }
 
-    private static IQueryable<IncidentView> VisibleIncidents(IQueryable<Incident> candidates, ClaimsPrincipal principal,
-        ApplicationUser user, bool includeDescription)
+    private static async Task<IResult> TechniciansAsync(HttpContext http, ResolvantaDbContext db,
+        CancellationToken cancellationToken)
     {
-        var access = IncidentAccess.Resolve(principal, user);
-        var visible = access.Administrator ? candidates : access.WithContent(candidates);
+        http.Response.Headers.CacheControl = "no-store";
+        var query = from user in db.Users.AsNoTracking()
+                    join membership in db.UserRoles on user.Id equals membership.UserId
+                    join role in db.Roles on membership.RoleId equals role.Id
+                    where role.Name == AccountRoles.Technician && user.Status == AccountStatus.Active &&
+                        user.ClientCompanyId == null && user.EmailConfirmed
+                    orderby user.Name, user.Id
+                    select new { user.Id, user.Name };
+        return Results.Ok(await query.ToListAsync(cancellationToken));
+    }
+
+    private static IQueryable<IncidentView> Project(IQueryable<Incident> visible, ResolvantaDbContext db,
+        IncidentAccess access, bool includeDescription)
+    {
         var canReadInstallation = access.Technician;
+        var showClientCompany = access.Technician || access.Administrator;
         var customer = access.Customer;
         var employee = access.Employee;
         var userId = access.UserId;
@@ -122,7 +173,11 @@ internal static class IncidentEndpoints
                let ownInternal = employee && incident.ClientCompanyId == null && incident.RequesterId == userId
                let showContent = canReadInstallation || customer || ownInternal
                select new IncidentView(incident.Id, incident.Number, incident.Status, incident.ClientCompanyId,
-                   incident.AssigneeId, incident.Version,
+                   showClientCompany ? db.ClientCompanies.Where(company => company.Id == incident.ClientCompanyId)
+                       .Select(company => company.Name).FirstOrDefault() : null,
+                   incident.AssigneeId,
+                   db.Users.Where(account => account.Id == incident.AssigneeId).Select(account => account.Name).FirstOrDefault(),
+                   incident.Version,
                    showContent ? incident.Title : null,
                    showContent && includeDescription ? incident.Description : null,
                    showContent ? incident.CreatedById : null,

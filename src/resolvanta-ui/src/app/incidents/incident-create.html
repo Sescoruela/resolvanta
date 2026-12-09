@@ -1,0 +1,27 @@
+<a class="back" routerLink="/incidencias">Volver a incidencias</a>
+<header class="page-head">
+  <div>
+    <h1>Nueva incidencia</h1>
+    <p class="muted">Describe qué ocurrió para que soporte pueda atender tu solicitud.</p>
+  </div>
+</header>
+
+@if (session.canOpen()) {
+  <form class="panel stack" style="max-width: 48rem" #creation="ngForm" (ngSubmit)="creation.valid && submit()">
+    <label class="field">
+      <span>Título</span>
+      <input name="title" maxlength="160" [(ngModel)]="title" required />
+    </label>
+    <label class="field">
+      <span>Descripción</span>
+      <textarea name="description" rows="7" maxlength="8000" [(ngModel)]="description" required></textarea>
+    </label>
+    @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+    <div class="actions">
+      <button class="button" type="submit" [disabled]="saving() || creation.invalid || !title.trim() || !description.trim()">Abrir incidencia</button>
+      <a class="button secondary" routerLink="/incidencias">Cancelar</a>
+    </div>
+  </form>
+} @else {
+  <p class="notice">Tu cuenta puede consultar asignaciones.</p>
+}

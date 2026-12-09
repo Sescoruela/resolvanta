@@ -21,6 +21,21 @@ Ejecuta la interfaz con `npm --prefix src/resolvanta-ui start` y abre `http://lo
 En otra terminal, inicia la API con `dotnet run --project src/Resolvanta.Web --urls http://localhost:5080`.
 El punto de salud está en `http://localhost:5080/healthz`.
 
+## Verificación automática
+
+El [workflow de verificación](.github/workflows/verify.yml.disabled) está deshabilitado. Se activará al renombrar el archivo a `.github/workflows/verify.yml` y publicar el cambio. Una vez activo, se ejecutará al abrir o actualizar un pull request hacia `main` y al publicar cambios en esa rama. Compila y prueba Angular y .NET, comprueba el historial de migraciones con PostgreSQL y Mailpit temporales, y verifica que la imagen final responde en `/healthz` y sirve la aplicación Angular.
+
+Para repetir la verificación desde la raíz, usa Node 22, .NET 10, Docker con Compose y PowerShell 7.
+
+```powershell
+npm --prefix src/resolvanta-ui ci
+npm --prefix src/resolvanta-ui run build
+npm --prefix src/resolvanta-ui test '--' '--watch=false'
+pwsh -File tests/Verify-Identity.ps1
+docker build --tag resolvanta:ci .
+pwsh -File tests/Verify-Container.ps1 -Image resolvanta:ci
+```
+
 ## PostgreSQL local
 
 Copia `.env.example` a `.env` y asigna una contraseña local en `POSTGRES_PASSWORD`.

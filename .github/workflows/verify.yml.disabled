@@ -1,0 +1,54 @@
+name: Verificación
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Compilación y pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/resolvanta-ui/package-lock.json
+
+      - name: Compilar y probar Angular
+        working-directory: src/resolvanta-ui
+        run: |
+          npm ci
+          npm run build
+          npm test -- --watch=false
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compilar y probar .NET con PostgreSQL y Mailpit
+        shell: pwsh
+        run: ./tests/Verify-Identity.ps1
+
+      - name: Construir la imagen de Resolvanta
+        run: docker build --tag resolvanta:ci .
+
+      - name: Verificar el arranque de la imagen
+        shell: pwsh
+        run: ./tests/Verify-Container.ps1 -Image resolvanta:ci

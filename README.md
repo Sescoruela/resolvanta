@@ -206,3 +206,30 @@ Al redactar una incidencia, el portal sugiere hasta tres artículos publicados d
 priorizando las coincidencias en el título. Los enlaces se abren en otra pestaña para
 conservar el formulario. La incidencia se puede enviar mientras se buscan sugerencias o
 cuando la consulta no devuelve resultados.
+
+### Integración de IA
+
+Resolvanta trae la IA desactivada. Para usar OpenAI Responses, configura estas variables
+en el proceso de la API. El modelo se elige entre los habilitados en el proyecto de OpenAI.
+Define la clave como secreto del entorno del backend. [Referencia de Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+| Variable | Configuración |
+| --- | --- |
+| `Ai__Provider` | `Disabled` por defecto. Usa `OpenAI` para activarla. |
+| `Ai__Model` | Identificador del modelo habilitado. |
+| `Ai__ApiKey` | Clave del proyecto, configurada en el servidor. |
+| `Ai__MaxOutputTokens` | 500 por defecto. Rango de 128 a 2.000. |
+| `Ai__TimeoutSeconds` | 15 por defecto. Rango de 1 a 60. |
+| `Ai__RequestsPerMinute` | 6 por defecto. Rango de 1 a 60 por proceso de API. |
+
+La comprobación técnica se inicia mediante `POST /api/incidencias/{id}/ia/comprobar-fuentes`
+con sesión de técnico y token CSRF. El servicio toma el título, hasta 1.600 caracteres de
+la descripción y hasta tres fragmentos publicados de 1.200 caracteres. Selecciona fuentes
+según el ámbito vigente del solicitante. Cuando hay fuentes, el proveedor devuelve una
+comprobación breve y el servidor adjunta las referencias versionadas. Si no hay fuentes
+autorizadas, devuelve `noSources` sin llamar al proveedor. La comprobación no guarda ni
+envía mensajes en la incidencia. [Referencia de Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+La prueba de integración `tests/Verify-Identity.ps1` usa Node.js para simular el proveedor
+en la interfaz local y emplea datos ficticios. La configuración de prueba
+`Ai__DevelopmentEndpoint` solo se admite en modo Development y para direcciones de bucle local.

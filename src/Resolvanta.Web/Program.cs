@@ -1,3 +1,4 @@
+using Resolvanta.Web.Ai;
 using Resolvanta.Web.Identity;
 using Resolvanta.Web.Incidents;
 using Resolvanta.Web.Knowledge;
@@ -11,6 +12,7 @@ var identityEnabled = !string.IsNullOrWhiteSpace(connectionString);
 if (identityEnabled)
 {
     builder.AddAccountAccess(connectionString!);
+    builder.AddIncidentAi();
     builder.Services.AddSingleton<IncidentAttachmentStorage>();
 }
 

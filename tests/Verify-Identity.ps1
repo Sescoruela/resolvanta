@@ -18,6 +18,9 @@ $environment = @{
     MAILPIT_WEB_PORT = '0'
     ASPNETCORE_ENVIRONMENT = 'Development'
     DOTNET_ENVIRONMENT = 'Development'
+    Ai__Provider = 'Disabled'
+    Ai__ApiKey = $null
+    Ai__DevelopmentEndpoint = $null
     'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' = 'None'
     Access__KeysPath = (Join-Path $scratch 'keys')
     IncidentAttachments__Directory = (Join-Path $scratch 'attachments')
@@ -135,6 +138,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-IncidentNotifications.ps1')
 . (Join-Path $PSScriptRoot 'Verify-KnowledgeArticles.ps1')
 . (Join-Path $PSScriptRoot 'Verify-ArticleSuggestions.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentAi.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -386,6 +390,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     Verify-IncidentNotificationsAndSummary $incidentFixture
     Verify-KnowledgeArticles $incidentFixture
     Verify-ArticleSuggestions $incidentFixture
+    Verify-IncidentAi $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

@@ -1,10 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using Resolvanta.Web;
 using Resolvanta.Web.Ai;
 using Resolvanta.Web.Identity;
 using Resolvanta.Web.Incidents;
 using Resolvanta.Web.Knowledge;
-using Resolvanta.Web.Persistence;
 
 var bootstrap = args is ["bootstrap-admin", _];
 var migrate = args is ["migrate"];
@@ -13,8 +11,9 @@ var builder = WebApplication.CreateBuilder(maintenance ? [] : args);
 builder.Services.AddHealthChecks();
 
 var render = builder.Configuration.GetValue<bool>("Deployment:Render");
+var freeDemo = render && !maintenance && builder.Configuration.GetValue<bool>("Deployment:FreeDemo");
 if (render && !maintenance)
-    RenderDeployment.ConfigureWeb(builder);
+    RenderDeployment.ConfigureWeb(builder, requireSmtp: !freeDemo);
 
 var connectionString = render
     ? RenderDeployment.DatabaseConnection(builder.Configuration)
@@ -39,10 +38,15 @@ if (maintenance)
     if (bootstrap)
         return await BootstrapAdmin.RunAsync(app.Services, args[1]);
 
-    await using var scope = app.Services.CreateAsyncScope();
-    var database = scope.ServiceProvider.GetRequiredService<ResolvantaDbContext>();
-    await database.Database.MigrateAsync();
+    await RenderDeployment.MigrateAsync(app.Services);
     return 0;
+}
+
+if (freeDemo)
+{
+    var status = await RenderDeployment.PrepareFreeDemoAsync(app.Services, builder.Configuration);
+    if (status != 0)
+        return status;
 }
 
 if (render)

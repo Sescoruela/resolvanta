@@ -1,7 +1,8 @@
 #Requires -Version 7.2
 param(
     [Parameter(Mandatory)]
-    [string]$Image
+    [string]$Image,
+    [switch]$FreeDemo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,6 +108,61 @@ function Send-ProbeRequest([string]$Path, [Microsoft.PowerShell.Commands.WebRequ
     if ($response.Content) { return $response }
 }
 
+function New-ProbeInvitation([Microsoft.PowerShell.Commands.WebRequestSession]$Admin, [hashtable]$Account) {
+    $user = Send-ProbeRequest '/api/admin/usuarios' $Admin 201 $Account
+    if (!$user.invitationSent) { throw 'No se envió la invitación mediante SMTP con STARTTLS.' }
+    $message = $null
+    for ($attempt = 0; $attempt -lt 20 -and !$message; $attempt++) {
+        $messages = Invoke-RestMethod "$mailbox/api/v1/messages" -TimeoutSec 5
+        $message = $messages.messages | Where-Object { ($_.To | ForEach-Object { $_.Address }) -contains $Account.email } | Select-Object -First 1
+        if (!$message) { Start-Sleep -Milliseconds 250 }
+    }
+    if (!$message) { throw 'El buzón no recibió la invitación de demo.' }
+    $mail = Invoke-RestMethod "$mailbox/api/v1/message/$($message.ID)" -TimeoutSec 5
+    if ($mail.Text -notmatch ([regex]::Escape($origin) + '/activar#id=([0-9a-f-]+)&token=([^\s]+)') -or
+        $Matches[1] -cne $user.id) {
+        throw 'El enlace de activación no usa el origen HTTPS o la cuenta esperada.'
+    }
+    $initialPassword = "Aa9!$([guid]::NewGuid().ToString('N'))"
+    return @{ id = $user.id; token = [uri]::UnescapeDataString($Matches[2]); password = $initialPassword }
+}
+
+function Open-ProbeAccount([string]$Email, [hashtable]$Invitation) {
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $null = Send-ProbeRequest '/api/auth/activar' $client 204 $Invitation
+    $null = Send-ProbeRequest '/api/auth/login' $client 204 @{ email = $Email; password = $Invitation.password }
+    return $client
+}
+
+function Verify-FreeDemo {
+    $email = 'admin@example.test'
+    $initialPassword = "Aa9!$([guid]::NewGuid().ToString('N'))"
+    $env:RES23_FREE_PROBE_PASSWORD = $initialPassword
+    try {
+        Invoke-ProbeCompose up -d --no-deps app-free
+        Wait-ProbeHealth 200
+        $admin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+        $null = Send-ProbeRequest '/api/auth/login' $admin 204 @{ email = $email; password = $initialPassword }
+        $company = Send-ProbeRequest '/api/admin/clientes' $admin 201 @{ name = 'Lumen Taller' }
+    } finally {
+        Remove-Item Env:RES23_FREE_PROBE_PASSWORD -ErrorAction SilentlyContinue
+    }
+
+    Invoke-ProbeCompose up -d --force-recreate --no-deps app-free
+    Wait-ProbeHealth 200
+    $null = Send-ProbeRequest '/api/auth/session' $admin 401
+    $admin = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $null = Send-ProbeRequest '/api/auth/login' $admin 204 @{ email = $email; password = $initialPassword }
+    $companies = Send-ProbeRequest '/api/admin/clientes' $admin 200
+    if ($company.id -notin $companies.items.id) { throw 'El arranque gratuito perdió los datos de PostgreSQL.' }
+    $accounts = Send-ProbeRequest '/api/admin/usuarios' $admin 200
+    if ($accounts.items.Count -ne 1 -or $accounts.items[0].email -cne $email) {
+        throw 'El segundo arranque modificó el administrador inicial.'
+    }
+
+    Write-Host 'PASS: arranque gratuito con migraciones y alta inicial, sesión efímera y datos conservados en PostgreSQL.'
+}
+
 try {
     New-ProbeCertificates
     @(
@@ -132,6 +188,10 @@ try {
     $origin = "https://$(Invoke-ProbeCompose port proxy 443)"
     $mailbox = "http://$(Invoke-ProbeCompose port mailpit 8025)"
     $env:RES23_ORIGIN = $origin
+    if ($FreeDemo) {
+        Verify-FreeDemo
+        return
+    }
     Invoke-ProbeCompose run --rm --no-deps prepare migrate
     Invoke-ProbeCompose run --rm --no-deps prepare migrate
 
@@ -151,47 +211,97 @@ try {
     $cookie = $admin.Cookies.GetCookies([uri]"$origin/api")['Resolvanta.Session']
     if (!$cookie -or !$cookie.Secure) { throw 'El acceso detrás del proxy no emitió una cookie segura.' }
 
-    $email = 'employee@example.test'
-    $user = Send-ProbeRequest '/api/admin/usuarios' $admin 201 @{ name = 'Cuenta de ensayo'; email = $email; roles = @('Employee') }
-    if (!$user.invitationSent) { throw 'No se envió la invitación mediante SMTP con STARTTLS.' }
-    $message = $null
-    for ($attempt = 0; $attempt -lt 20 -and !$message; $attempt++) {
-        $messages = Invoke-RestMethod "$mailbox/api/v1/messages" -TimeoutSec 5
-        $message = $messages.messages | Where-Object { ($_.To | ForEach-Object { $_.Address }) -contains $email } | Select-Object -First 1
-        if (!$message) { Start-Sleep -Milliseconds 250 }
-    }
-    if (!$message) { throw 'El buzón no recibió la invitación de demo.' }
-    $mail = Invoke-RestMethod "$mailbox/api/v1/message/$($message.ID)" -TimeoutSec 5
-    if ($mail.Text -notmatch ([regex]::Escape($origin) + '/activar#id=([0-9a-f-]+)&token=([^\s]+)')) {
-        throw 'El enlace de activación no usa el origen HTTPS de la demo.'
-    }
-    $employeePassword = "Aa9!$([guid]::NewGuid().ToString('N'))"
-    $activation = @{ id = $Matches[1]; token = [uri]::UnescapeDataString($Matches[2]); password = $employeePassword }
+    $company = Send-ProbeRequest '/api/admin/clientes' $admin 201 @{ name = 'Lumen Taller' }
+    $otherCompany = Send-ProbeRequest '/api/admin/clientes' $admin 201 @{ name = 'Brisa Estudio' }
+    $customerEmail = 'lumen@example.test'
+    $otherEmail = 'brisa@example.test'
+    $technicianEmail = 'soporte@example.test'
+    $invitation = New-ProbeInvitation $admin @{ name = 'Cliente Lumen'; email = $customerEmail; roles = @('Client'); clientCompanyId = $company.id }
+    $otherInvitation = New-ProbeInvitation $admin @{ name = 'Cliente Brisa'; email = $otherEmail; roles = @('Client'); clientCompanyId = $otherCompany.id }
+    $technicianInvitation = New-ProbeInvitation $admin @{ name = 'Técnico de demo'; email = $technicianEmail; roles = @('Technician') }
 
     Invoke-ProbeCompose up -d --force-recreate --no-deps app
     Wait-ProbeHealth 200
     $null = Send-ProbeRequest '/api/auth/session' $admin 200
-    $employee = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
-    $null = Send-ProbeRequest '/api/auth/activar' $employee 204 $activation
-    $null = Send-ProbeRequest '/api/auth/login' $employee 204 @{ email = $email; password = $employeePassword }
+    $customer = Open-ProbeAccount $customerEmail $invitation
+    $other = Open-ProbeAccount $otherEmail $otherInvitation
+    $technician = Open-ProbeAccount $technicianEmail $technicianInvitation
 
-    $ticket = Send-ProbeRequest '/api/incidencias' $employee 201 @{ title = 'Incidencia ficticia'; description = 'Prueba de persistencia del adjunto' }
-    $uploads = "/api/incidencias/$($ticket.id)/adjuntos"
+    $knowledge = '/api/conocimiento'
+    $article = Send-ProbeRequest "$knowledge/gestion" $technician 201 @{
+        title = 'Calibración de etiquetadora'
+        body = 'Enciende la etiquetadora, carga el rollo y selecciona Calibrar.'
+        audience = 'Client'
+        clientCompanyId = $company.id
+    }
+    $null = Send-ProbeRequest "$knowledge/gestion/$($article.id)/publicar" $technician 200 @{ version = $article.version }
+    $draft = @{ title = 'Calibración de etiquetadora'; description = 'La primera etiqueta sale desplazada.' }
+    $suggestions = @(Send-ProbeRequest "$knowledge/sugerencias" $customer 200 $draft)
+    $restricted = @(Send-ProbeRequest "$knowledge/sugerencias" $other 200 $draft)
+    if ($suggestions.Count -ne 1 -or $suggestions[0].id -cne $article.id -or $suggestions[0].number -ne 1 -or $restricted.Count) {
+        throw 'Las sugerencias no respetaron la publicación y el ámbito de la empresa.'
+    }
+    $null = Send-ProbeRequest "$knowledge/$($article.id)" $customer 200
+    $null = Send-ProbeRequest "$knowledge/$($article.id)" $other 404
+    $null = Send-ProbeRequest '/api/admin/usuarios' $customer 403
+
+    $ticket = Send-ProbeRequest '/api/incidencias' $customer 201 $draft
+    $incident = "/api/incidencias/$($ticket.id)"
+    $uploads = "$incident/adjuntos"
     $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5kAAAAASUVORK5CYII=')
-    $attachment = Send-ProbeRequest $uploads $employee 201 -File $png
+    $attachment = Send-ProbeRequest $uploads $customer 201 -File $png
+    $downloadPath = "$uploads/$($attachment.id)"
 
     Invoke-ProbeCompose up -d --force-recreate --no-deps app
     Wait-ProbeHealth 200
-    $download = Send-ProbeRequest "$uploads/$($attachment.id)" $employee 200
+    $download = Send-ProbeRequest $downloadPath $customer 200
     if ([Convert]::ToBase64String($download.Content) -cne [Convert]::ToBase64String($png)) {
         throw 'El adjunto cambió al recrear el contenedor.'
     }
-    $null = Send-ProbeRequest "$uploads/$($attachment.id)" ([Microsoft.PowerShell.Commands.WebRequestSession]::new()) 401
+    $null = Send-ProbeRequest $downloadPath ([Microsoft.PowerShell.Commands.WebRequestSession]::new()) 401
+    $null = Send-ProbeRequest $incident $other 404
+    $null = Send-ProbeRequest "$incident/historial" $other 404
+    $null = Send-ProbeRequest $downloadPath $other 404
+    $search = Send-ProbeRequest "/api/incidencias?q=$([uri]::EscapeDataString($ticket.code))" $other 200
+    if ($search.items.Count) { throw 'La bandeja mostró el ticket a otra empresa.' }
+
+    $current = Send-ProbeRequest $incident $technician 200
+    $current = Send-ProbeRequest "$incident/asignar" $technician 200 @{
+        version = $current.version; assigneeId = $technicianInvitation.id
+    }
+    $current = Send-ProbeRequest "$incident/estado" $technician 200 @{ version = $current.version; status = 'InProgress' }
+    $reply = 'Calibra la etiquetadora con el rollo nuevo y repite la impresión.'
+    $null = Send-ProbeRequest "$incident/comentarios" $technician 201 @{ body = $reply }
+    $privateNote = 'Verificación interna con el rollo de la oficina.'
+    $null = Send-ProbeRequest "$incident/comentarios" $technician 201 @{ body = $privateNote; isInternal = $true }
+    $comments = Send-ProbeRequest "$incident/comentarios" $customer 200
+    if ($reply -notin $comments.items.body -or $privateNote -in $comments.items.body) {
+        throw 'La conversación pública omitió la respuesta o incluyó una nota interna.'
+    }
+
+    $current = Send-ProbeRequest $incident $technician 200
+    $current = Send-ProbeRequest "$incident/estado" $technician 200 @{
+        version = $current.version; status = 'Resolved'; detail = 'Impresión alineada tras calibrar.'
+    }
+    $null = Send-ProbeRequest "$incident/comentarios" $customer 201 @{ body = 'He repetido la impresión y funciona.' }
+    $current = Send-ProbeRequest $incident $technician 200
+    $close = @{ version = $current.version; status = 'Closed'; detail = 'Confirmado por la persona solicitante.' }
+    $null = Send-ProbeRequest "$incident/estado" $customer 403 $close
+    $null = Send-ProbeRequest "$incident/estado" $technician 200 $close
+    if ((Send-ProbeRequest $incident $customer 200).status -cne 'Closed') {
+        throw 'El solicitante no pudo verificar que soporte había cerrado la incidencia.'
+    }
+
     Invoke-ProbeCompose stop postgres
     Wait-ProbeHealth 503
-    Write-Host 'PASS: PostgreSQL exclusivo con TLS, migraciones, HTTPS, SMTP STARTTLS, sesión y adjuntos persistentes, y detección de caída de la base.'
+    Invoke-ProbeCompose up -d --wait postgres
+    Wait-ProbeHealth 200
+    if ((Send-ProbeRequest $incident $customer 200).status -cne 'Closed') {
+        throw 'No se pudo consultar la incidencia cerrada al recuperar PostgreSQL.'
+    }
+    Write-Host 'PASS: demo HTTPS con dos empresas aisladas, sugerencias, adjuntos, conversación, cierre técnico y recuperación de PostgreSQL.'
 } catch {
-    Invoke-ProbeCompose logs --tail 20 app postgres mailpit proxy
+    Invoke-ProbeCompose logs --tail 20 app app-free postgres mailpit proxy
     throw
 } finally {
     try {

@@ -1,6 +1,6 @@
 x-render-service: &render-service
   image: ${RES23_IMAGE:?}
-  environment:
+  environment: &render-environment
     ASPNETCORE_ENVIRONMENT: Production
     Deployment__Render: 'true'
     RENDER_EXTERNAL_URL: ${RES23_ORIGIN:-https://127.0.0.1}
@@ -82,6 +82,19 @@ services:
         target: /fixture
         read_only: true
       - private-files:/var/lib/resolvanta
+
+  app-free:
+    <<: *render-service
+    environment:
+      <<: *render-environment
+      Deployment__FreeDemo: 'true'
+      Deployment__DemoAdminEmail: admin@example.test
+      RESOLVANTA_BOOTSTRAP_PASSWORD: ${RES23_FREE_PROBE_PASSWORD:-}
+      Smtp__Host: ''
+      Smtp__From: ''
+    networks:
+      default:
+        aliases: [app]
 
 volumes:
   database:

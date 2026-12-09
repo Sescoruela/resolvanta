@@ -164,7 +164,7 @@ docker run --rm -p 127.0.0.1:8080:8080 resolvanta:local
 
 La portada queda en `http://localhost:8080` y el punto de salud en `http://localhost:8080/healthz`.
 
-La [guía de la demo en Render](docs/DEPLOY-RENDER.md) describe la configuración, el ensayo local y la preparación del primer despliegue.
+La [guía de la demo en Render](docs/DEPLOY-RENDER.md) describe la configuración, el ensayo local y la preparación del primer despliegue. El [guion de validación de la V1](docs/DEMO-V1.md) recoge los casos y resultados que se deben comprobar con datos ficticios.
 
 ### Adjuntos de incidencias
 

@@ -7,7 +7,7 @@ namespace Resolvanta.Web.Identity;
 
 internal static class BootstrapAdmin
 {
-    public static async Task<int> RunAsync(IServiceProvider services, string email)
+    public static async Task<int> RunAsync(IServiceProvider services, string email, bool allowExisting = false)
     {
         if (!AccountEndpoints.IsEmail(email))
         {
@@ -16,11 +16,8 @@ internal static class BootstrapAdmin
         }
 
         var password = Environment.GetEnvironmentVariable("RESOLVANTA_BOOTSTRAP_PASSWORD");
-        if (string.IsNullOrEmpty(password))
-        {
-            Console.Error.WriteLine("Proporciona la contraseña inicial mediante RESOLVANTA_BOOTSTRAP_PASSWORD.");
-            return 1;
-        }
+        if (!allowExisting && string.IsNullOrEmpty(password))
+            return MissingPassword();
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ResolvantaDbContext>();
@@ -30,9 +27,15 @@ internal static class BootstrapAdmin
         var administrators = await users.GetUsersInRoleAsync(AccountRoles.Administrator);
         if (administrators.Count != 0)
         {
+            if (allowExisting)
+                return 0;
+
             Console.Error.WriteLine("Ya existe una cuenta con el rol administrador.");
             return 1;
         }
+
+        if (string.IsNullOrEmpty(password))
+            return MissingPassword();
 
         var user = new ApplicationUser
         {
@@ -56,5 +59,11 @@ internal static class BootstrapAdmin
         await transaction.CommitAsync();
         Console.WriteLine("Administrador inicial creado.");
         return 0;
+    }
+
+    private static int MissingPassword()
+    {
+        Console.Error.WriteLine("Proporciona la contraseña inicial mediante RESOLVANTA_BOOTSTRAP_PASSWORD.");
+        return 1;
     }
 }

@@ -28,6 +28,18 @@ pwsh -File tests/Verify-Render.ps1 -Image $image
 
 El ensayo de Render crea una base, un buzón Mailpit, un proxy HTTPS y un disco temporales. Aplica la migración dos veces, da de alta un administrador ficticio y comprueba el acceso, la invitación por SMTP con STARTTLS y la persistencia de la sesión, el enlace de activación y un adjunto. También verifica que la pérdida de acceso a PostgreSQL degrada `/healthz` a HTTP 503. Usa certificados y contraseñas de ensayo generados en cada ejecución y retira sus recursos al terminar.
 
+## Demo gratuita temporal
+
+La [configuración gratuita](../render.free.yaml) crea un servicio web Free y una base PostgreSQL Free en Fráncfort. Selecciona `render.free.yaml` como **Blueprint Path** y revisa que ambos recursos figuren como Free. Antes de aplicar el plan, comprueba los cupos y las condiciones de facturación del espacio. [Plan gratuito de Render](https://render.com/docs/free) · [Ruta del Blueprint](https://render.com/docs/infrastructure-as-code#connect-and-deploy-your-blueprint)
+
+La demo inicializa la base al arrancar. Indica el correo del primer administrador en `Deployment__DemoAdminEmail` y consulta la contraseña inicial generada en la configuración privada del servicio. Los posteriores arranques conservan la cuenta existente. Una vez comprobado el acceso, puedes retirar la variable `RESOLVANTA_BOOTSTRAP_PASSWORD` del servicio.
+
+PostgreSQL Free expira a los 30 días. Los archivos que guarda el proceso, incluidos adjuntos y claves de sesión, se pierden al reiniciar, desplegar o entrar en reposo. Se puede volver a iniciar sesión con las cuentas existentes mientras la base siga disponible. La demo usa datos ficticios. [Límites de almacenamiento y caducidad](https://render.com/docs/free#limitations)
+
+La primera prueba permite entrar como administrador y explorar el portal. Para probar invitaciones y recuperación, configura un proveedor SMTP compatible con STARTTLS en el puerto 2525 y un remitente verificado. La IA queda deshabilitada hasta configurar un proveedor. [Restricciones SMTP de Render](https://render.com/docs/free#other-limitations)
+
+Para repetir el ensayo de arranque y reinicio con Docker en local, ejecuta `pwsh -File tests/Verify-Render.ps1 -Image $image -FreeDemo` después de construir la imagen con los comandos anteriores.
+
 ## Primer despliegue
 
 1. Una vez autorizada la publicación, valida el Blueprint en el espacio de trabajo elegido con `render blueprints validate render.yaml` y conecta la revisión de `main` que quieras desplegar. El Blueprint configura despliegues manuales. [CLI de Render](https://render.com/docs/cli-reference#blueprints-validate)

@@ -1,0 +1,64 @@
+projects:
+  - name: Resolvanta Demo Gratuita
+    environments:
+      - name: Demo
+        services:
+          - type: web
+            name: resolvanta-demo-free
+            runtime: docker
+            region: frankfurt
+            plan: free
+            autoDeployTrigger: 'off'
+            dockerfilePath: ./Dockerfile
+            dockerContext: .
+            healthCheckPath: /healthz
+            envVars:
+              - key: ASPNETCORE_ENVIRONMENT
+                value: Production
+              - key: PORT
+                value: '8080'
+              - key: Deployment__Render
+                value: 'true'
+              - key: Deployment__FreeDemo
+                value: 'true'
+              - key: Deployment__DemoAdminEmail
+                sync: false
+              - key: RESOLVANTA_BOOTSTRAP_PASSWORD
+                generateValue: true
+              - key: Access__KeysPath
+                value: /var/lib/resolvanta/keys
+              - key: IncidentAttachments__Directory
+                value: /var/lib/resolvanta/attachments
+              - key: RenderDatabase__Host
+                fromDatabase:
+                  name: resolvanta-demo-free-db
+                  property: host
+              - key: RenderDatabase__Port
+                fromDatabase:
+                  name: resolvanta-demo-free-db
+                  property: port
+              - key: RenderDatabase__Name
+                fromDatabase:
+                  name: resolvanta-demo-free-db
+                  property: database
+              - key: RenderDatabase__User
+                fromDatabase:
+                  name: resolvanta-demo-free-db
+                  property: user
+              - key: RenderDatabase__Password
+                fromDatabase:
+                  name: resolvanta-demo-free-db
+                  property: password
+              - key: Smtp__Port
+                value: '2525'
+              - key: Smtp__Security
+                value: StartTls
+              - key: Ai__Provider
+                value: Disabled
+        databases:
+          - name: resolvanta-demo-free-db
+            databaseName: resolvanta_demo
+            region: frankfurt
+            plan: free
+            postgresMajorVersion: '18'
+            ipAllowList: []

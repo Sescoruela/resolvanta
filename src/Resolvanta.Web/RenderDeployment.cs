@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
+using Resolvanta.Web.Identity;
 using Resolvanta.Web.Persistence;
 
 namespace Resolvanta.Web;
@@ -23,7 +24,7 @@ internal static class RenderDeployment
         }.ConnectionString;
     }
 
-    internal static void ConfigureWeb(WebApplicationBuilder builder)
+    internal static void ConfigureWeb(WebApplicationBuilder builder, bool requireSmtp)
     {
         var configuration = builder.Configuration;
         configuration["Access:PublicUrl"] ??= configuration["RENDER_EXTERNAL_URL"];
@@ -36,8 +37,11 @@ internal static class RenderDeployment
 
         Required(configuration.GetSection("Access"), "KeysPath");
         Required(configuration.GetSection("IncidentAttachments"), "Directory");
-        Required(configuration.GetSection("Smtp"), "Host");
-        Required(configuration.GetSection("Smtp"), "From");
+        if (requireSmtp || !string.IsNullOrWhiteSpace(configuration["Smtp:Host"]))
+        {
+            Required(configuration.GetSection("Smtp"), "Host");
+            Required(configuration.GetSection("Smtp"), "From");
+        }
 
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
@@ -48,6 +52,20 @@ internal static class RenderDeployment
             options.KnownProxies.Clear();
         });
         builder.Services.AddHealthChecks().AddCheck<RenderDatabaseHealthCheck>("postgresql");
+    }
+
+    internal static async Task MigrateAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<ResolvantaDbContext>();
+        await database.Database.MigrateAsync();
+    }
+
+    internal static async Task<int> PrepareFreeDemoAsync(IServiceProvider services, IConfiguration configuration)
+    {
+        var email = Required(configuration.GetSection("Deployment"), "DemoAdminEmail");
+        await MigrateAsync(services);
+        return await BootstrapAdmin.RunAsync(services, email, allowExisting: true);
     }
 
     private static string Required(IConfigurationSection section, string key) =>

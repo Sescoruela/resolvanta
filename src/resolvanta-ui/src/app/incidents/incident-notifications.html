@@ -1,0 +1,34 @@
+<header class="page-head">
+  <div>
+    <h1>Avisos</h1>
+    @if (session.unreadNotifications() !== null) {
+      <p class="muted" role="status">Sin leer · {{ session.unreadNotifications() }}</p>
+    }
+  </div>
+  <button type="button" class="button secondary" [disabled]="loading() || reading()" (click)="load()">Actualizar avisos</button>
+</header>
+@if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+@if (loading()) { <p class="loading" role="status">Cargando avisos…</p> }
+@if (items().length) {
+  <ul class="notices">
+    @for (item of items(); track item.id) {
+      <li class="panel notice-row" [class.unread]="!item.readAt">
+        <div class="notice-main">
+          <a [routerLink]="['/incidencias', item.incidentId]"><span class="code">{{ item.code }}</span> · {{ label(item) }}</a>
+          <time class="muted" [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
+        </div>
+        @if (item.readAt) {
+          <small>Leído</small>
+        } @else {
+          <button type="button" class="button secondary" [disabled]="!!reading() || loading()"
+            [attr.aria-label]="'Marcar como leído el aviso de ' + item.code" (click)="markRead(item)">Marcar como leído</button>
+        }
+      </li>
+    }
+  </ul>
+  @if (nextBefore() !== null) {
+    <button class="button secondary more" type="button" [disabled]="loading() || reading()" (click)="load(true)">Cargar más</button>
+  }
+} @else if (!loading() && !error()) {
+  <p class="empty">Todavía no tienes avisos.</p>
+}

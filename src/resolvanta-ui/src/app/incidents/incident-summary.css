@@ -1,0 +1,6 @@
+.summary-section { display: grid; gap: .65rem; margin-bottom: 1.4rem; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; margin: 0; }
+.summary-card { display: grid; align-content: start; gap: .3rem; }
+.summary-card dd { margin: 0; font-size: 1.5rem; font-weight: 720; overflow-wrap: anywhere; }
+.summary-card dd.muted { font-size: .88rem; font-weight: 450; }
+.durations { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }

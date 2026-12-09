@@ -15,6 +15,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
     public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
     public DbSet<IncidentRelation> IncidentRelations => Set<IncidentRelation>();
+    public DbSet<IncidentNotification> IncidentNotifications => Set<IncidentNotification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -83,6 +84,16 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         relations.HasOne<Incident>().WithMany().HasForeignKey(item => item.FirstIncidentId)
             .OnDelete(DeleteBehavior.Restrict);
         relations.HasOne<Incident>().WithMany().HasForeignKey(item => item.SecondIncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var notifications = modelBuilder.Entity<IncidentNotification>();
+        notifications.Property(item => item.Kind).HasConversion<string>().HasMaxLength(20);
+        notifications.Property(item => item.Status).HasConversion<string>().HasMaxLength(32);
+        notifications.HasIndex(item => new { item.RecipientId, item.CreatedAt, item.Id });
+        notifications.HasIndex(item => item.RecipientId).HasFilter("\"ReadAt\" IS NULL");
+        notifications.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        notifications.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.RecipientId)
             .OnDelete(DeleteBehavior.Restrict);
 
         var events = modelBuilder.Entity<IncidentEvent>();

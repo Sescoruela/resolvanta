@@ -132,6 +132,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-IncidentConversation.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentAttachments.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentRelations.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentNotifications.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -201,7 +202,7 @@ select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(),
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '7') { throw 'El historial público no conservó las siete migraciones.' }
+    if ($history -cne '8') { throw 'El historial público no conservó las ocho migraciones.' }
     $priorEvent = Invoke-TestSql @"
 select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
 "@
@@ -380,6 +381,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
         throw 'La lista para asignar no se limita a los técnicos activos y sus datos básicos.'
     }
     'PASS: búsqueda, filtros combinados y lista de técnicos sin fugas de información.'
+    Verify-IncidentNotificationsAndSummary $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

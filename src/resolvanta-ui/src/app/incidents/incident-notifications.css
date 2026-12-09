@@ -1,0 +1,6 @@
+.notices { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.notice-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; }
+.notice-row.unread { border-inline-start: .25rem solid #38896a; background: #f7fbf7; }
+.notice-main { display: grid; gap: .15rem; overflow-wrap: anywhere; min-width: 0; }
+.notice-main time { font-size: .85rem; }
+.more { margin-top: .75rem; }

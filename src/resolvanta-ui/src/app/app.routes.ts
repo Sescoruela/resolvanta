@@ -20,6 +20,8 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', loadComponent: () => import('./incidents/incident-list').then((m) => m.IncidentList) },
       { path: 'nueva', loadComponent: () => import('./incidents/incident-create').then((m) => m.IncidentCreate) },
       { path: 'tablero', loadComponent: () => import('./incidents/incident-board').then((m) => m.IncidentBoard) },
+      { path: 'panel', loadComponent: () => import('./incidents/incident-summary').then((m) => m.IncidentSummary) },
+      { path: 'avisos', loadComponent: () => import('./incidents/incident-notifications').then((m) => m.IncidentNotifications) },
       { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
     ],
   },

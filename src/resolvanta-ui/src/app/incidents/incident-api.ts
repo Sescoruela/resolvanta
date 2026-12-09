@@ -76,6 +76,26 @@ export interface IncidentRelation {
   kind: RelationKind;
 }
 
+export interface IncidentNotification {
+  id: string;
+  incidentId: string;
+  code: string;
+  kind: 'Assigned' | 'Reply' | 'StatusChanged';
+  status: Status | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+interface AverageDuration {
+  sample: number;
+  averageSeconds: number | null;
+}
+
+export interface IncidentSummary {
+  states: { status: Status; count: number }[];
+  times: { resolution: AverageDuration; closure: AverageDuration } | null;
+}
+
 export interface IncidentFilters {
   q: string;
   status: Status | '';
@@ -172,6 +192,25 @@ export class IncidentApi {
 
   link(id: string, code: string, kind: RelationKind) {
     return this.write<IncidentRelation>(`${this.root}/${id}/relaciones`, { code, kind });
+  }
+
+
+  notifications(before: string | null = null) {
+    return firstValueFrom(this.http.get<{ items: IncidentNotification[]; nextBefore: string | null }>(
+      `${this.root}/notificaciones`, { params: before === null ? undefined : { before } },
+    ));
+  }
+
+  unreadNotifications() {
+    return firstValueFrom(this.http.get<{ unread: number }>(`${this.root}/notificaciones/no-leidas`));
+  }
+
+  markNotificationRead(id: string) {
+    return this.write<void>(`${this.root}/notificaciones/${id}/leer`, {});
+  }
+
+  summary() {
+    return firstValueFrom(this.http.get<IncidentSummary>(`${this.root}/panel`));
   }
 
   private page<T>(id: string, resource: string, offset: number) {

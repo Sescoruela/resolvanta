@@ -8,6 +8,11 @@
       <nav aria-label="Menú principal">
         <a routerLink="/incidencias" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }">Incidencias</a>
         <a routerLink="/incidencias/tablero" routerLinkActive="current">Tablero</a>
+        <a routerLink="/incidencias/panel" routerLinkActive="current">Panel</a>
+        <a routerLink="/incidencias/avisos" routerLinkActive="current">
+          Avisos
+          @if (session.unreadNotifications(); as unread) { <span>({{ unread }} sin leer)</span> }
+        </a>
         <a routerLink="/cuenta">Mi cuenta</a>
       </nav>
       <div class="rail-account">

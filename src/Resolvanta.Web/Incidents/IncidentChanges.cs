@@ -222,6 +222,16 @@ internal static class IncidentChanges
         incident.UpdatedAt = entry.CreatedAt;
         db.Entry(incident).Property(item => item.UpdatedAt).IsModified = true;
         db.IncidentEvents.Add(entry);
+        switch (entry.Kind)
+        {
+            case IncidentEventKind.AssignmentChanged:
+                IncidentNotifications.Enqueue(db, entry, incident.AssigneeId, IncidentNotificationKind.Assigned);
+                break;
+            case IncidentEventKind.StateChanged:
+                IncidentNotifications.Enqueue(db, entry, incident.RequesterId, IncidentNotificationKind.StatusChanged,
+                    incident.Status);
+                break;
+        }
 
         try
         {

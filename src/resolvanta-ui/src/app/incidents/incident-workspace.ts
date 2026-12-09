@@ -1,5 +1,7 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { timer } from 'rxjs';
 import { AccessApi } from '../access/access-api';
 import { failureStatus } from './incident-labels';
 import { IncidentSession } from './incident-session';
@@ -16,9 +18,12 @@ export class IncidentWorkspace implements OnInit {
   protected readonly error = signal('');
   private readonly access = inject(AccessApi);
   private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
 
   ngOnInit() {
     void this.load();
+    timer(30_000, 30_000).pipe(takeUntilDestroyed(this.destroy))
+      .subscribe(() => void this.session.refreshUnread());
   }
 
   protected async load() {
@@ -26,6 +31,7 @@ export class IncidentWorkspace implements OnInit {
     this.error.set('');
     try {
       this.session.user.set(await this.access.session());
+      void this.session.refreshUnread();
     } catch (error) {
       if (failureStatus(error) === 401) {
         await this.router.navigateByUrl('/acceder');

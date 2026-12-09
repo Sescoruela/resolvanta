@@ -174,3 +174,16 @@ En el detalle, soporte puede vincular dos casos por su código `SUP` como duplic
 El vínculo se muestra en ambos casos y conserva sus estados. Solo soporte accede a las relaciones
 y al registro de auditoría. Los vínculos requieren la misma empresa o, para casos internos, el
 mismo solicitante.
+
+### Avisos y panel
+
+En **Avisos**, cada cuenta ve sus notificaciones y puede marcarlas como leídas. El portal
+actualiza periódicamente el contador. Una asignación avisa al nuevo técnico si la hizo
+otra persona. Una respuesta pública de soporte o un cambio de estado avisa al solicitante.
+Una respuesta pública del lado cliente avisa al técnico asignado. Los avisos se generan
+desde que se aplica la migración. El correo se usa para la gestión de cuentas.
+
+En **Panel**, los recuentos respetan el ámbito de la cuenta. Los tiempos medios miden
+desde la apertura hasta la resolución y el cierre. La muestra incluye los casos que conservan
+la fecha correspondiente y se actualiza al reabrir una incidencia. El administrador sin rol
+técnico ve los recuentos de la bandeja de asignación.

@@ -92,6 +92,12 @@ internal static class IncidentConversation
         db.IncidentComments.Add(comment);
         var journal = IncidentEvent.Capture(id, actor.User.Id, now, IncidentEventKind.CommentAdded, null,
             new { comment.Body, comment.IsInternal }, isPublic: !comment.IsInternal, commentId: comment.Id);
+        if (!comment.IsInternal)
+        {
+            var recipient = actor.Access.Technician && actor.User.Id != incident.RequesterId
+                ? incident.RequesterId : incident.AssigneeId;
+            IncidentNotifications.Enqueue(db, journal, recipient, IncidentNotificationKind.Reply);
+        }
         if (!await IncidentChanges.TrySaveAsync(db, incident, journal, cancellationToken))
             return Results.Conflict();
 

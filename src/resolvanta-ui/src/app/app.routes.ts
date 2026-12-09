@@ -34,6 +34,7 @@ export const routes: Routes = [
         ],
       },
       { path: 'evaluacion-ia', loadComponent: () => import('./incidents/ai-evaluation').then((m) => m.AiEvaluation) },
+      { path: 'administracion', loadComponent: () => import('./admin/administration').then((m) => m.Administration) },
       { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
     ],
   },

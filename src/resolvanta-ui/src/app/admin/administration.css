@@ -1,0 +1,11 @@
+.admin-tabs { margin-bottom: 1rem; }
+.admin-tabs [aria-pressed="true"] { background: var(--primary); color: #fff; }
+.admin-search { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .85rem; }
+.admin-search .field { flex: 1 1 16rem; }
+.admin-rows { display: grid; gap: .7rem; margin: .85rem 0; padding: 0; list-style: none; }
+.admin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }
+.admin-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.admin-editor { margin-block: .85rem; }
+.roles { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 1px solid var(--border); border-radius: .45rem; }
+.roles label { white-space: nowrap; }
+.role-list { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .35rem; }

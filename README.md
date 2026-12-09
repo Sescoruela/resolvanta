@@ -69,7 +69,11 @@ try {
 
 Arranca la API en el puerto 5080 y Angular en el 4200 con los comandos de desarrollo local. La pantalla de acceso está en `/acceder`. Mi cuenta muestra la empresa de la cuenta cliente consultando su ficha básica. El comando inicial y las rutas de administración usan la base que indica `ConnectionStrings__Resolvanta`.
 
-La administración de esta fase utiliza la API. Tras iniciar sesión como administrador, cada solicitud de escritura requiere un token obtenido con `GET /api/auth/csrf` y enviado en la cabecera `X-XSRF-TOKEN` con las cookies de la sesión.
+Con una cuenta de administración interna, abre **Administración** en el portal de incidencias. Desde ahí puedes crear y reactivar empresas, gestionar invitaciones y roles, y mantener el catálogo de categorías. Desactivar una empresa invalida las sesiones de sus clientes y conserva sus datos. Reactivar una cuenta desactivada envía un enlace de activación nuevo. El último administrador activo mantiene su acceso.
+
+La categoría es opcional al abrir una incidencia. Soporte puede reclasificar las incidencias en tratamiento. Las categorías desactivadas siguen visibles en sus incidencias y dejan de ofrecerse para nuevas clasificaciones.
+
+En la API, cada solicitud de escritura requiere un token obtenido con `GET /api/auth/csrf` y enviado en la cabecera `X-XSRF-TOKEN` con las cookies de la sesión.
 
 | Operación | Ruta y campos JSON |
 | --- | --- |

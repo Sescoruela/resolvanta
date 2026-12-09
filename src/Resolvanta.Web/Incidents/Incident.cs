@@ -39,6 +39,7 @@ internal sealed class Incident
     public DateTimeOffset? ResolvedAt { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
     public Guid? AssigneeId { get; set; }
+    public Guid? CategoryId { get; set; }
     public IncidentLevel? Impact { get; set; }
     public IncidentLevel? Urgency { get; set; }
     public IncidentPriority? CalculatedPriority { get; set; }
@@ -70,7 +71,9 @@ internal sealed record IncidentView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IncidentPriority? CalculatedPriority,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IncidentPriority? Priority,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Solution,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PendingInformation)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PendingInformation,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CategoryId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CategoryName)
 {
     public string Code => FormattableString.Invariant($"SUP-{Number}");
 }

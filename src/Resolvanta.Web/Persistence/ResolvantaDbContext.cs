@@ -13,6 +13,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
 {
     public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
     public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentCategory> IncidentCategories => Set<IncidentCategory>();
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
     public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
     public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
@@ -40,6 +41,12 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         users.HasOne<ApplicationUser>().WithMany().HasForeignKey(user => user.InvitedById)
             .OnDelete(DeleteBehavior.Restrict);
 
+        var categories = modelBuilder.Entity<IncidentCategory>();
+        categories.Property(item => item.Name).HasMaxLength(IncidentCategory.NameLimit);
+        categories.Property(item => item.NormalizedName).HasMaxLength(IncidentCategory.NameLimit);
+        categories.Property(item => item.Version).IsRowVersion();
+        categories.HasIndex(item => item.NormalizedName).HasDatabaseName(IncidentCategory.NameIndex).IsUnique();
+
         var incidents = modelBuilder.Entity<Incident>();
         incidents.Property(incident => incident.Number).UseIdentityAlwaysColumn();
         incidents.HasIndex(incident => incident.Number).IsUnique();
@@ -55,6 +62,8 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         incidents.HasOne<ApplicationUser>().WithMany().HasForeignKey(incident => incident.RequesterId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        incidents.HasOne<IncidentCategory>().WithMany().HasForeignKey(item => item.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
         incidents.Property(incident => incident.Version).IsRowVersion();
         incidents.Property(incident => incident.Impact).HasConversion<string>().HasMaxLength(16);
         incidents.Property(incident => incident.Urgency).HasConversion<string>().HasMaxLength(16);

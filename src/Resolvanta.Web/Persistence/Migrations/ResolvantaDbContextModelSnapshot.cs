@@ -462,6 +462,9 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ClientCompanyId")
                         .HasColumnType("uuid");
 
@@ -534,6 +537,8 @@ namespace Resolvanta.Web.Persistence.Migrations
 
                     b.HasIndex("AssigneeId");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("Number")
@@ -584,6 +589,40 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.HasIndex("IncidentId", "WithdrawnAt");
 
                     b.ToTable("IncidentAttachments", "resolvanta");
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_IncidentCategories_NormalizedName");
+
+                    b.ToTable("IncidentCategories", "resolvanta");
                 });
 
             modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentComment", b =>
@@ -958,6 +997,11 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.HasOne("Resolvanta.Web.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Resolvanta.Web.Incidents.IncidentCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Resolvanta.Web.Identity.ClientCompany", null)

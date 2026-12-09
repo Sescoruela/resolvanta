@@ -14,7 +14,7 @@ describe('Incident creation suggestions', () => {
       imports: [IncidentCreate],
       providers: [
         provideRouter([]), { provide: IncidentSession, useValue: { canOpen: () => true } },
-        { provide: IncidentApi, useValue: { create } },
+        { provide: IncidentApi, useValue: { create, categories: async () => [] } },
         { provide: KnowledgeApi, useValue: { suggest } },
       ],
     }).compileComponents();

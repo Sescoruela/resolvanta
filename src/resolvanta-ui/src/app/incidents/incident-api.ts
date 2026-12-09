@@ -17,6 +17,8 @@ export interface Incident {
   assigneeName?: string;
   version: number;
   title?: string;
+  categoryId?: string;
+  categoryName?: string;
   description?: string;
   createdById?: string;
   requesterId?: string;
@@ -176,11 +178,15 @@ export class IncidentApi {
     return firstValueFrom(this.http.get<{ id: string; name: string }[]>(`${this.root}/tecnicos`));
   }
 
-  create(body: { title: string; description: string }) {
+  categories() {
+    return firstValueFrom(this.http.get<{ id: string; name: string }[]>(this.root + '/categorias'));
+  }
+
+  create(body: { title: string; description: string; categoryId?: string }) {
     return this.write<Incident>(this.root, body);
   }
 
-  change(id: string, operation: 'asignar' | 'editar' | 'prioridad' | 'estado', body: object) {
+  change(id: string, operation: 'asignar' | 'editar' | 'prioridad' | 'estado' | 'categoria', body: object) {
     return this.write<{ version: number }>(`${this.root}/${id}/${operation}`, body);
   }
 

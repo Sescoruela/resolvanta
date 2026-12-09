@@ -142,6 +142,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-IncidentAi.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentAiProposals.ps1')
 . (Join-Path $PSScriptRoot 'Verify-AiEvaluation.ps1')
+. (Join-Path $PSScriptRoot 'Verify-Administration.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -211,7 +212,7 @@ select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(),
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '11') { throw 'El historial público no conservó las once migraciones.' }
+    if ($history -cne '12') { throw 'El historial público no conservó las doce migraciones.' }
     $priorEvent = Invoke-TestSql @"
 select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
 "@
@@ -395,6 +396,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     Verify-ArticleSuggestions $incidentFixture
     Verify-IncidentAi $incidentFixture
     Verify-IncidentAiProposals $incidentFixture
+    Verify-Administration $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

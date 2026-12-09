@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -13,9 +13,11 @@ import { IncidentSession } from './incident-session';
   templateUrl: './incident-create.html',
   styleUrls: ['./incident-ui.css', './incident-create.css'],
 })
-export class IncidentCreate {
+export class IncidentCreate implements OnInit {
   protected readonly session = inject(IncidentSession);
   protected readonly saving = signal(false);
+  protected readonly categories = signal<{ id: string; name: string }[]>([]);
+  protected categoryId = '';
   protected readonly error = signal('');
   protected readonly suggestions = signal<ArticleSummary[]>([]);
   protected readonly suggestionError = signal(false);
@@ -48,6 +50,15 @@ export class IncidentCreate {
     ).subscribe((articles) => this.suggestions.set(articles));
   }
 
+  async ngOnInit() {
+    if (!this.session.canOpen()) return;
+    try {
+      this.categories.set(await this.api.categories());
+    } catch {
+      this.categories.set([]);
+    }
+  }
+
   protected updateSuggestions() {
     this.draftChanges.next({ title: this.title.trim(), description: this.description.trim() });
   }
@@ -58,7 +69,10 @@ export class IncidentCreate {
     this.saving.set(true);
     this.error.set('');
     try {
-      const result = await this.api.create({ title: this.title.trim(), description: this.description.trim() });
+      const result = await this.api.create({
+        title: this.title.trim(), description: this.description.trim(),
+        ...(this.categoryId ? { categoryId: this.categoryId } : {}),
+      });
       await this.router.navigate(['/incidencias', result.id]);
     } catch (error) {
       if (failureStatus(error) === 401) await this.router.navigateByUrl('/acceder');

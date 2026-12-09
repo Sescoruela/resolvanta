@@ -16,6 +16,16 @@
       <span>Descripción</span>
       <textarea name="description" rows="7" maxlength="8000" [ngModel]="description" (ngModelChange)="description = $event; updateSuggestions()" required></textarea>
     </label>
+    @if (categories().length) {
+      <label class="field"><span>Categoría (opcional)</span>
+        <select name="categoryId" [(ngModel)]="categoryId">
+          <option value="">Sin categoría</option>
+          @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ category.name }}</option>
+          }
+        </select>
+      </label>
+    }
     <div aria-live="polite">
       @if (suggestions().length) {
         <section class="suggestions" aria-label="Artículos que pueden ayudarte">

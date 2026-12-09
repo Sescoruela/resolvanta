@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Resolvanta.Web.Ai;
 using Resolvanta.Web.Persistence;
 
 namespace Resolvanta.Web.Identity;
@@ -27,17 +28,9 @@ internal static class AccountAdministration
         CancellationToken cancellationToken)
     {
         var name = request.Name?.Trim();
-        var roles = request.Roles?.Distinct(StringComparer.Ordinal).ToArray();
+        var roles = ValidRoles(request.Roles, request.ClientCompanyId);
         if (name is not { Length: > 0 and <= 200 } || !AccountEndpoints.IsEmail(request.Email) ||
-            roles is not { Length: > 0 and <= 4 } ||
-            roles.Any(role => !AccountRoles.All.Contains(role, StringComparer.Ordinal)) ||
-            !Guid.TryParse(users.GetUserId(principal), out var invitedBy))
-            return Results.BadRequest();
-
-        var isClient = roles.Contains(AccountRoles.Client, StringComparer.Ordinal);
-        if (isClient
-            ? roles.Length != 1 || request.ClientCompanyId is null
-            : request.ClientCompanyId is not null)
+            roles is null || !Guid.TryParse(users.GetUserId(principal), out var invitedBy))
             return Results.BadRequest();
 
         if (request.ClientCompanyId is Guid companyId &&
@@ -78,12 +71,15 @@ internal static class AccountAdministration
     }
 
     internal static async Task<IResult> ResendAsync(Guid id, UserManager<ApplicationUser> users,
-        IAccountMailer mailer, TimeProvider clock, CancellationToken cancellationToken)
+        ResolvantaDbContext db, IAccountMailer mailer, TimeProvider clock, CancellationToken cancellationToken)
     {
+        if (id == IncidentAiProposal.ServiceUserId)
+            return Results.NotFound();
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null)
             return Results.NotFound();
-        if (user.Status != AccountStatus.PendingActivation)
+        if (user.Status != AccountStatus.PendingActivation || (user.ClientCompanyId is Guid company &&
+            !await db.ClientCompanies.AnyAsync(item => item.Id == company && item.IsActive, cancellationToken)))
             return Results.Conflict();
 
         return await SendActivationAsync(user, users, mailer, clock, cancellationToken)
@@ -98,17 +94,13 @@ internal static class AccountAdministration
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             var user = await users.FindByIdAsync(id.ToString());
-            if (user is null)
+            if (user is null || id == IncidentAiProposal.ServiceUserId)
                 return Results.NotFound();
             if (user.Status == AccountStatus.Disabled)
                 return Results.NoContent();
 
-            if (user.Status == AccountStatus.Active && await users.IsInRoleAsync(user, AccountRoles.Administrator))
-            {
-                var administrators = await users.GetUsersInRoleAsync(AccountRoles.Administrator);
-                if (!administrators.Any(other => other.Id != id && other.Status == AccountStatus.Active))
-                    return Results.Conflict();
-            }
+            if (!await CanRemoveAdministratorAsync(user, users))
+                return Results.Conflict();
 
             user.Status = AccountStatus.Disabled;
             var result = await users.UpdateSecurityStampAsync(user);
@@ -118,18 +110,37 @@ internal static class AccountAdministration
             await transaction.CommitAsync(cancellationToken);
             return Results.NoContent();
         }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.SerializationFailure)
-        {
-            return Results.Conflict();
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.SerializationFailure })
+        catch (Exception exception) when (IsConcurrencyFailure(exception))
         {
             return Results.Conflict();
         }
     }
 
-    private static async Task<bool> SendActivationAsync(ApplicationUser user, UserManager<ApplicationUser> users,
+    internal static string[]? ValidRoles(string[]? requested, Guid? companyId)
+    {
+        var roles = requested?.Distinct(StringComparer.Ordinal).ToArray();
+        if (roles is not { Length: > 0 and <= 4 } ||
+            roles.Any(role => !AccountRoles.All.Contains(role, StringComparer.Ordinal)))
+            return null;
+
+        var client = roles.Contains(AccountRoles.Client, StringComparer.Ordinal);
+        return client == companyId.HasValue && (!client || roles.Length == 1) ? roles : null;
+    }
+
+    internal static async Task<bool> CanRemoveAdministratorAsync(ApplicationUser user, UserManager<ApplicationUser> users)
+    {
+        if (user.Status != AccountStatus.Active || !await users.IsInRoleAsync(user, AccountRoles.Administrator))
+            return true;
+        var administrators = await users.GetUsersInRoleAsync(AccountRoles.Administrator);
+        return administrators.Any(other => other.Id != user.Id && other.Status == AccountStatus.Active &&
+            other.EmailConfirmed && other.ClientCompanyId == null);
+    }
+
+    internal static bool IsConcurrencyFailure(Exception exception) => exception is DbUpdateConcurrencyException ||
+        exception is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure } ||
+        exception is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.SerializationFailure } };
+
+    internal static async Task<bool> SendActivationAsync(ApplicationUser user, UserManager<ApplicationUser> users,
         IAccountMailer mailer, TimeProvider clock, CancellationToken cancellationToken)
     {
         var token = await users.GenerateUserTokenAsync(user, AccountTokens.ActivationProvider, AccountTokens.ActivationPurpose);

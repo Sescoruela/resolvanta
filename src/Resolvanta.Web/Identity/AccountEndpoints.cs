@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Resolvanta.Web.Incidents;
 using Resolvanta.Web.Persistence;
 
 namespace Resolvanta.Web.Identity;
@@ -28,6 +29,16 @@ internal static class AccountEndpoints
 
         var admin = api.MapGroup("/admin")
             .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Administrator));
+        admin.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            http.Response.Headers.CacheControl = "no-store";
+            var users = http.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+            return await users.GetUserAsync(http.User) is { ClientCompanyId: null }
+                ? await next(context) : Results.Forbid();
+        });
+        admin.MapDirectory();
+        admin.MapCategoryAdministration();
         admin.MapPost("/clientes", AccountAdministration.AddCompanyAsync);
         admin.MapPost("/usuarios", AccountAdministration.InviteAsync);
         admin.MapPost("/usuarios/{id:guid}/reenviar", AccountAdministration.ResendAsync)

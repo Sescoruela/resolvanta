@@ -29,6 +29,7 @@ internal static class IncidentEndpoints
         incidents.MapSummary();
         incidents.MapIncidentArticles();
         incidents.MapIncidentAi();
+        incidents.MapIncidentCategories();
     }
 
     private static async Task<IResult> CreateAsync(CreateRequest request, HttpContext http, ClaimsPrincipal principal,
@@ -59,6 +60,12 @@ internal static class IncidentEndpoints
             requester = requestedUser;
         }
 
+        var category = request.CategoryId is Guid categoryId
+            ? await db.IncidentCategories.AsNoTracking().SingleOrDefaultAsync(item => item.Id == categoryId &&
+                item.IsActive, cancellationToken) : null;
+        if (request.CategoryId.HasValue && category is null)
+            return Results.BadRequest();
+
         var incident = new Incident
         {
             Title = title,
@@ -66,6 +73,7 @@ internal static class IncidentEndpoints
             ClientCompanyId = requester.ClientCompanyId,
             CreatedById = user.Id,
             RequesterId = requester.Id,
+            CategoryId = category?.Id,
             CreatedAt = clock.GetUtcNow()
         };
         db.Incidents.Add(incident);
@@ -78,7 +86,7 @@ internal static class IncidentEndpoints
         var detail = new IncidentView(incident.Id, incident.Number, incident.Status, incident.ClientCompanyId, null,
             incident.AssigneeId, null, incident.Version, incident.Title, incident.Description, incident.CreatedById,
             incident.RequesterId, incident.CreatedAt, incident.Impact, incident.Urgency, incident.CalculatedPriority,
-            incident.Priority, incident.Solution, incident.PendingInformation);
+            incident.Priority, incident.Solution, incident.PendingInformation, category?.Id, category?.Name);
         return Results.Created($"/api/incidencias/{incident.Id:D}", detail);
     }
 
@@ -198,8 +206,11 @@ internal static class IncidentEndpoints
                    showContent ? incident.CalculatedPriority : null,
                    showContent ? incident.Priority : null,
                    showContent && includeDescription ? incident.Solution : null,
-                   showContent && includeDescription ? incident.PendingInformation : null);
+                   showContent && includeDescription ? incident.PendingInformation : null,
+                   showContent ? incident.CategoryId : null,
+                   showContent ? db.IncidentCategories.Where(category => category.Id == incident.CategoryId)
+                       .Select(category => category.Name).FirstOrDefault() : null);
     }
 
-    internal sealed record CreateRequest(string? Title, string? Description, Guid? RequesterId);
+    internal sealed record CreateRequest(string? Title, string? Description, Guid? RequesterId, Guid? CategoryId);
 }

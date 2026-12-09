@@ -1,7 +1,9 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 
 namespace Resolvanta.Web.Identity;
 
+[JsonConverter(typeof(JsonStringEnumConverter<AccountStatus>))]
 internal enum AccountStatus
 {
     PendingActivation,

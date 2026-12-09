@@ -66,6 +66,7 @@
           }
           <div><dt>Responsable</dt><dd>{{ current.assigneeName || 'Sin asignar' }}</dd></div>
           @if (current.title) {
+            <div><dt>Categoría</dt><dd>{{ current.categoryName || 'Sin categoría' }}</dd></div>
             <div><dt>Prioridad</dt><dd>{{ current.priority ? priorityLabels[current.priority] : 'Pendiente de clasificar' }}</dd></div>
           }
           @if (current.createdAt) {
@@ -90,6 +91,28 @@
           </form>
         }
       </section>
+
+      @if (session.technician() && active()) {
+        @if (categories(); as options) {
+          <form class="panel stack" (ngSubmit)="classifyCategory()">
+            <label class="field">
+              <span>Clasificar por categoría</span>
+              <select name="category" [(ngModel)]="category">
+                <option value="">Sin categoría</option>
+                @if (current.categoryId && !categoryIsActive(current.categoryId)) {
+                  <option [value]="current.categoryId">{{ current.categoryName }} (inactiva)</option>
+                }
+                @for (item of options; track item.id) {
+                  <option [value]="item.id">{{ item.name }}</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="button secondary" [disabled]="saving() || loading() || category === (current.categoryId || '')">Guardar categoría</button>
+          </form>
+        } @else {
+          <button type="button" class="button secondary" (click)="loadCategories()">Cargar categorías</button>
+        }
+      }
 
       @if (session.technician() && active()) {
         <form class="panel stack" (ngSubmit)="classify()">

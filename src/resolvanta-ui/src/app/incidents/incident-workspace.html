@@ -17,6 +17,9 @@
         @if (session.technician()) {
           <a routerLink="/incidencias/evaluacion-ia" routerLinkActive="current">Evaluación de IA</a>
         }
+        @if (session.admin()) {
+          <a routerLink="/incidencias/administracion" routerLinkActive="current">Administración</a>
+        }
         <a routerLink="/cuenta">Mi cuenta</a>
       </nav>
       <div class="rail-account">

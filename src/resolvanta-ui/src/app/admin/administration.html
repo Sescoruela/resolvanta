@@ -1,0 +1,162 @@
+<header class="page-head"><h1>Administración</h1></header>
+@if (session.admin()) {
+  <nav class="actions admin-tabs" aria-label="Áreas de administración">
+    <button class="button secondary" type="button" [disabled]="busy()" [attr.aria-pressed]="pane() === 'companies'" (click)="select('companies')">Empresas</button>
+    <button class="button secondary" type="button" [disabled]="busy()" [attr.aria-pressed]="pane() === 'users'" (click)="select('users')">Usuarios</button>
+    <button class="button secondary" type="button" [disabled]="busy()" [attr.aria-pressed]="pane() === 'categories'" (click)="select('categories')">Categorías</button>
+  </nav>
+
+  @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+  @if (message()) { <p class="notice" role="status">{{ message() }}</p> }
+  @if (confirmation) {
+    <section class="notice" aria-label="Confirmar cambio">
+      <p>{{ confirmation.label }}</p>
+      <div class="actions">
+        <button class="button" type="button" (click)="confirm()">Confirmar</button>
+        <button class="button secondary" type="button" (click)="confirmation = null">Cancelar</button>
+      </div>
+    </section>
+  }
+
+  <form class="admin-search" (ngSubmit)="search()">
+    <label class="field"><span>Buscar en el listado</span><input name="search" maxlength="200" [(ngModel)]="searchText" /></label>
+    <button class="button secondary" type="submit" [disabled]="loading() || busy()">Buscar</button>
+  </form>
+  @if (loading()) { <p class="loading" role="status">Cargando registros…</p> }
+
+  @switch (pane()) {
+    @case ('companies') {
+      <form class="panel admin-search" (ngSubmit)="createCompany()">
+        <label class="field"><span>Nombre de la nueva empresa</span><input name="companyName" maxlength="200" [(ngModel)]="companyName" required /></label>
+        <button class="button" type="submit" [disabled]="busy() || !companyName.trim()">Crear empresa</button>
+      </form>
+      <ul class="admin-rows">
+        @for (row of companies(); track row.id) {
+          <li class="panel admin-row">
+            <div><h2>{{ row.name }}</h2><p class="muted">{{ row.isActive ? 'Activa' : 'Desactivada' }}</p></div>
+            <button type="button" class="button secondary" [disabled]="busy()" (click)="toggleCompany(row)">
+              {{ row.isActive ? 'Desactivar' : 'Reactivar' }}
+            </button>
+          </li>
+        } @empty {
+          @if (!loading() && !error()) { <li class="empty">No se encontraron empresas.</li> }
+        }
+      </ul>
+    }
+    @case ('users') {
+      <div class="actions">
+        <button class="button" type="button" [disabled]="busy()" (click)="inviting = !inviting">{{ inviting ? 'Cerrar invitación' : 'Invitar usuario' }}</button>
+      </div>
+      @if (inviting) {
+        <form class="panel stack admin-editor" #inviteForm="ngForm" (ngSubmit)="inviteForm.valid && invite()">
+          <div class="admin-pair">
+            <label class="field"><span>Nombre</span><input name="inviteName" maxlength="200" [(ngModel)]="inviteName" required /></label>
+            <label class="field"><span>Correo</span><input type="email" name="inviteEmail" maxlength="256" [(ngModel)]="inviteEmail" email required /></label>
+          </div>
+          <label class="field">
+            <span>Tipo de cuenta</span>
+            <select name="inviteKind" [ngModel]="inviteKind" (ngModelChange)="chooseKind($event)">
+              <option value="internal">Cuenta interna</option>
+              <option value="customer">Cliente</option>
+            </select>
+          </label>
+          @if (inviteKind === 'customer') {
+            <div class="admin-search">
+              <label class="field"><span>Buscar empresa activa</span><input name="companySearch" maxlength="200" [(ngModel)]="companySearch" /></label>
+              <button class="button secondary" type="button" [disabled]="findingCompanies()" (click)="findCompanies()">Buscar empresa</button>
+            </div>
+            <label class="field"><span>Empresa</span>
+              <select name="inviteCompany" [(ngModel)]="inviteCompany" required>
+                <option value="">Selecciona una empresa</option>
+                @for (company of companyChoices(); track company.id) { <option [value]="company.id">{{ company.name }}</option> }
+              </select>
+            </label>
+          } @else {
+            <fieldset class="roles"><legend>Roles</legend>
+              @for (role of staffRoles; track role) {
+                <label><input #check type="checkbox" [checked]="inviteRoles.includes(role)" (change)="setRole(role, check.checked)" /> {{ roleNames[role] }}</label>
+              }
+            </fieldset>
+          }
+          <button type="submit" class="button" [disabled]="busy() || inviteForm.invalid || (inviteKind === 'internal' && !inviteRoles.length)">Enviar invitación</button>
+        </form>
+      }
+      <ul class="admin-rows">
+        @for (user of users(); track user.id) {
+          <li class="panel stack">
+            <div class="admin-row">
+              <div>
+                <h2>{{ user.name }}</h2><p class="muted">{{ user.email }} · {{ statuses[user.status] }}</p>
+                <p class="muted">{{ user.companyName || 'Cuenta interna' }}@if (user.companyActive === false) { · Empresa desactivada }</p>
+                <p class="role-list">
+                  @for (role of user.roles; track role) { <span class="status">{{ roleNames[role] }}</span> }
+                </p>
+              </div>
+              <div class="actions">
+                @if (!user.clientCompanyId) {
+                  <button type="button" class="button secondary" [disabled]="busy()" (click)="editRoles(user)">Editar roles</button>
+                }
+                @if (user.status === 'PendingActivation' && user.companyActive !== false) {
+                  <button type="button" class="button secondary" [disabled]="busy()" (click)="resend(user)">Reenviar activación</button>
+                }
+                <button type="button" class="button secondary" [disabled]="busy() || (user.status === 'Disabled' && user.companyActive === false)" (click)="toggleUser(user)">
+                  {{ user.status === 'Disabled' ? 'Reactivar cuenta' : 'Desactivar cuenta' }}
+                </button>
+              </div>
+            </div>
+            @if (editingUser?.id === user.id) {
+              <form class="stack" (ngSubmit)="saveRoles()">
+                <fieldset class="roles"><legend>Roles de {{ user.name }}</legend>
+                  @for (role of staffRoles; track role) {
+                    <label><input #check type="checkbox" [checked]="editedRoles.includes(role)" (change)="setRole(role, check.checked, true)" /> {{ roleNames[role] }}</label>
+                  }
+                </fieldset>
+                <div class="actions">
+                  <button class="button" type="submit" [disabled]="busy() || !editedRoles.length">Guardar roles</button>
+                  <button class="button secondary" type="button" (click)="editingUser = null">Cancelar</button>
+                </div>
+              </form>
+            }
+          </li>
+        } @empty {
+          @if (!loading() && !error()) { <li class="empty">No se encontraron usuarios.</li> }
+        }
+      </ul>
+    }
+    @case ('categories') {
+      <form class="panel admin-search" (ngSubmit)="createCategory()">
+        <label class="field"><span>Nombre de la nueva categoría</span><input name="categoryName" maxlength="80" [(ngModel)]="categoryName" required /></label>
+        <button class="button" type="submit" [disabled]="busy() || !categoryName.trim()">Crear categoría</button>
+      </form>
+      <ul class="admin-rows">
+        @for (row of categories(); track row.id) {
+          <li class="panel stack">
+            <div class="admin-row">
+              <div><h2>{{ row.name }}</h2><p class="muted">{{ row.isActive ? 'Activa' : 'Desactivada' }}</p></div>
+              <div class="actions">
+                <button type="button" class="button secondary" [disabled]="busy()" (click)="editCategory(row)">Editar nombre</button>
+                <button type="button" class="button secondary" [disabled]="busy()" (click)="saveCategory(row, row.name, !row.isActive)">
+                  {{ row.isActive ? 'Desactivar' : 'Reactivar' }}
+                </button>
+              </div>
+            </div>
+            @if (categoryEdit?.id === row.id) {
+              <form class="admin-search" (ngSubmit)="saveCategory(row, categoryDraft, row.isActive)">
+                <label class="field"><span>Nombre de categoría</span><input name="categoryDraft" maxlength="80" [(ngModel)]="categoryDraft" required /></label>
+                <button class="button" type="submit" [disabled]="busy() || !categoryDraft.trim()">Guardar</button>
+                <button class="button secondary" type="button" (click)="categoryEdit = null">Cancelar</button>
+              </form>
+            }
+          </li>
+        } @empty {
+          @if (!loading() && !error()) { <li class="empty">No se encontraron categorías.</li> }
+        }
+      </ul>
+    }
+  }
+  @if (next() !== null) {
+    <button class="button secondary" type="button" [disabled]="loading() || busy()" (click)="load(true)">Cargar más</button>
+  }
+} @else {
+  <p class="notice">La administración está disponible para administradores de la instalación.</p>
+}

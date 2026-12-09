@@ -25,6 +25,8 @@ export class IncidentDetail implements OnInit {
   protected readonly error = signal('');
   protected readonly conflict = signal(false);
   protected readonly technicians = signal<{ id: string; name: string }[]>([]);
+  protected readonly categories = signal<{ id: string; name: string }[] | null>(null);
+  protected category = '';
   protected readonly statusLabels = statusLabels;
   protected readonly priorityLabels = priorityLabels;
   protected readonly levelLabels = levelLabels;
@@ -71,6 +73,7 @@ export class IncidentDetail implements OnInit {
       void this.refresh();
     });
     if (this.session.admin()) void this.loadTechnicians();
+    if (this.session.technician()) void this.loadCategories();
   }
 
   protected async refresh(syncForms = false) {
@@ -84,6 +87,7 @@ export class IncidentDetail implements OnInit {
       if (request !== this.generation) return;
       this.ticket.set(current);
       if (!former || syncForms) {
+        this.category = current.categoryId ?? '';
         this.assignee = current.assigneeId ?? '';
         this.impact = current.impact ?? 'Medium';
         this.urgency = current.urgency ?? 'Medium';
@@ -131,7 +135,7 @@ export class IncidentDetail implements OnInit {
     return transitionDetailLabel(this.ticket()?.status, this.nextStatus);
   }
 
-  private async apply(operation: 'asignar' | 'editar' | 'prioridad' | 'estado', payload: object,
+  private async apply(operation: 'asignar' | 'editar' | 'prioridad' | 'estado' | 'categoria', payload: object,
     after?: () => void) {
     const current = this.ticket();
     if (!current || this.saving() || this.loading()) return;
@@ -146,6 +150,22 @@ export class IncidentDetail implements OnInit {
       await this.showError(error, 'No se pudo guardar el cambio. Conservamos lo que escribiste.');
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  protected categoryIsActive(id: string) {
+    return this.categories()?.some((item) => item.id === id) ?? false;
+  }
+
+  protected classifyCategory() {
+    return this.apply('categoria', { categoryId: this.category || null });
+  }
+
+  protected async loadCategories() {
+    try {
+      this.categories.set(await this.api.categories());
+    } catch {
+      this.categories.set(null);
     }
   }
 

@@ -7,7 +7,7 @@ namespace Resolvanta.Web.Incidents;
 internal enum IncidentEventKind
 {
     AssignmentChanged, DescriptionChanged, ClassificationChanged, StateChanged,
-    Created, CommentAdded, CommentEdited, AttachmentAdded, AttachmentWithdrawn
+    Created, CommentAdded, CommentEdited, AttachmentAdded, AttachmentWithdrawn, RelationAdded
 }
 
 internal sealed class IncidentEvent

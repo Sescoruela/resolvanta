@@ -529,6 +529,30 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.ToTable("IncidentEvents", "resolvanta");
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentRelation", b =>
+                {
+                    b.Property<Guid>("FirstIncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SecondIncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("FirstIncidentId", "SecondIncidentId")
+                        .HasName("PK_IncidentRelations");
+
+                    b.HasIndex("SecondIncidentId");
+
+                    b.ToTable("IncidentRelations", "resolvanta", t =>
+                        {
+                            t.HasCheckConstraint("CK_IncidentRelations_OrderedPair", "\"FirstIncidentId\" < \"SecondIncidentId\"");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -669,6 +693,21 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.HasOne("Resolvanta.Web.Incidents.Incident", null)
                         .WithMany()
                         .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentRelation", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("FirstIncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("SecondIncidentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

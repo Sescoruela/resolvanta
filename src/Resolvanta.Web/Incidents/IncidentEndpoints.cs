@@ -22,6 +22,7 @@ internal static class IncidentEndpoints
         incidents.MapChanges();
         incidents.MapConversation();
         incidents.MapAttachments();
+        incidents.MapRelations();
     }
 
     private static async Task<IResult> CreateAsync(CreateRequest request, HttpContext http, ClaimsPrincipal principal,

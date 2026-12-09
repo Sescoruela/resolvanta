@@ -14,6 +14,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
     public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
     public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
+    public DbSet<IncidentRelation> IncidentRelations => Set<IncidentRelation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +73,16 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         attachments.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
         attachments.HasOne(item => item.Comment).WithMany().HasForeignKey(item => item.CommentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var relations = modelBuilder.Entity<IncidentRelation>();
+        relations.HasKey(item => new { item.FirstIncidentId, item.SecondIncidentId }).HasName(IncidentRelation.PairKey);
+        relations.ToTable(table => table.HasCheckConstraint("CK_IncidentRelations_OrderedPair",
+            "\"FirstIncidentId\" < \"SecondIncidentId\""));
+        relations.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16);
+        relations.HasOne<Incident>().WithMany().HasForeignKey(item => item.FirstIncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        relations.HasOne<Incident>().WithMany().HasForeignKey(item => item.SecondIncidentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         var events = modelBuilder.Entity<IncidentEvent>();

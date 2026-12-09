@@ -163,3 +163,14 @@ La API comprueba la extensión y la firma del contenido. Si falla el borrado fí
 sigue bloqueando la descarga y soporte puede reintentar el borrado desde el formulario. Una parada
 brusca durante la escritura puede dejar archivos huérfanos en el directorio privado, sin acceso
 desde el portal.
+
+### Tablero y relaciones
+
+En el portal, **Tablero** agrupa incidencias por estado con los mismos permisos que la lista.
+Soporte puede cambiar el estado desde una tarjeta. Cuando la transición requiere un motivo,
+una solución o una confirmación, el formulario solicita ese detalle antes de guardar.
+
+En el detalle, soporte puede vincular dos casos por su código `SUP` como duplicados o relacionados.
+El vínculo se muestra en ambos casos y conserva sus estados. Solo soporte accede a las relaciones
+y al registro de auditoría. Los vínculos requieren la misma empresa o, para casos internos, el
+mismo solicitante.

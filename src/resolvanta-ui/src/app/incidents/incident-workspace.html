@@ -6,7 +6,8 @@
     </a>
     @if (session.user(); as user) {
       <nav aria-label="Menú principal">
-        <a routerLink="/incidencias" routerLinkActive="current">Incidencias</a>
+        <a routerLink="/incidencias" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }">Incidencias</a>
+        <a routerLink="/incidencias/tablero" routerLinkActive="current">Tablero</a>
         <a routerLink="/cuenta">Mi cuenta</a>
       </nav>
       <div class="rail-account">

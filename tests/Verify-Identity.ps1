@@ -131,6 +131,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-IncidentWorkflow.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentConversation.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentAttachments.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentRelations.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -200,7 +201,7 @@ select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(),
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '6') { throw 'El historial público no conservó las seis migraciones.' }
+    if ($history -cne '7') { throw 'El historial público no conservó las siete migraciones.' }
     $priorEvent = Invoke-TestSql @"
 select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
 "@
@@ -339,10 +340,12 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
         Base = $base; Mailbox = $mailbox; Admin = $admin; Client = $client; Colleague = $colleague
         Technician = $technician; TechnicianId = $technicianUser.id; EmployeeId = $employeeUser.id
         OtherClient = $secondClient; First = $firstIncident; Second = $secondIncident
+        Employee = $employee; Internal = $internal; OtherInternal = $otherInternal
     }
     Verify-IncidentWorkflow $incidentFixture
     Verify-IncidentConversation $incidentFixture
     Verify-IncidentAttachments $incidentFixture $environment.IncidentAttachments__Directory
+    Verify-IncidentRelations $incidentFixture
 
     $codeFilter = '/api/incidencias?q=' + [Uri]::EscapeDataString($firstIncident.code)
     $byCode = Send-Request $base $codeFilter $client 200

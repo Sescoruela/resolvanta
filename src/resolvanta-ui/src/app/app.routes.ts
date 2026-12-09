@@ -19,6 +19,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./incidents/incident-list').then((m) => m.IncidentList) },
       { path: 'nueva', loadComponent: () => import('./incidents/incident-create').then((m) => m.IncidentCreate) },
+      { path: 'tablero', loadComponent: () => import('./incidents/incident-board').then((m) => m.IncidentBoard) },
       { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
     ],
   },

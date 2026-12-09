@@ -66,6 +66,16 @@ export interface HistoryItem {
   newValues?: Record<string, unknown>;
 }
 
+export type RelationKind = 'Duplicate' | 'Related';
+
+export interface IncidentRelation {
+  id: string;
+  code: string;
+  title: string;
+  status: Status;
+  kind: RelationKind;
+}
+
 export interface IncidentFilters {
   q: string;
   status: Status | '';
@@ -83,12 +93,13 @@ export class IncidentApi {
   private readonly http = inject(HttpClient);
   private readonly root = '/api/incidencias';
 
-  list(filters: IncidentFilters, before: number | null = null) {
+  list(filters: IncidentFilters, before: number | null = null, limit?: number) {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value) params = params.set(key, value);
     }
     if (before !== null) params = params.set('before', before);
+    if (limit !== undefined) params = params.set('limit', limit);
     return firstValueFrom(
       this.http.get<{ items: Incident[]; nextBefore: number | null }>(this.root, { params }),
     );
@@ -150,6 +161,17 @@ export class IncidentApi {
 
   withdrawAttachment(id: string, attachmentId: string, reason: string) {
     return this.write<void>(`${this.attachmentUrl(id, attachmentId)}/retirar`, { reason });
+  }
+
+  relations(id: string, before: number | null = null) {
+    const params = before === null ? undefined : { before };
+    return firstValueFrom(this.http.get<{ items: IncidentRelation[]; nextBefore: number | null }>(
+      `${this.root}/${id}/relaciones`, { params },
+    ));
+  }
+
+  link(id: string, code: string, kind: RelationKind) {
+    return this.write<IncidentRelation>(`${this.root}/${id}/relaciones`, { code, kind });
   }
 
   private page<T>(id: string, resource: string, offset: number) {

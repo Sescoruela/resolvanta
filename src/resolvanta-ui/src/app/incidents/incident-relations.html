@@ -1,0 +1,28 @@
+<section class="panel stack">
+  <h2>Relaciones entre incidencias</h2>
+  @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+  @if (loading()) { <p class="loading" role="status">Cargando relaciones…</p> }
+  @for (relation of links(); track relation.id) {
+    <div>
+      <a [routerLink]="['/incidencias', relation.id]">{{ relation.code }} · {{ relation.title }}</a>
+      <p class="muted">{{ kinds[relation.kind] }} · {{ statusLabels[relation.status] }}</p>
+    </div>
+  }
+  @if (nextBefore() !== null) {
+    <button class="button secondary" type="button" [disabled]="loading() || saving()" (click)="load(true)">Cargar más</button>
+  }
+  <form class="stack" (ngSubmit)="link()">
+    <label class="field">
+      <span>Código de la incidencia</span>
+      <input name="incidentCode" [(ngModel)]="code" placeholder="SUP-123" maxlength="24" required />
+    </label>
+    <label class="field">
+      <span>Tipo de relación</span>
+      <select name="relationKind" [(ngModel)]="kind">
+        <option value="Related">Relacionada</option>
+        <option value="Duplicate">Duplicada</option>
+      </select>
+    </label>
+    <button class="button secondary" type="submit" [disabled]="saving() || loading() || !code.trim()">Vincular incidencia</button>
+  </form>
+</section>

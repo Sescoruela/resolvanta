@@ -125,6 +125,9 @@
               <time [attr.datetime]="event.createdAt">{{ event.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
             </div>
             <small>{{ event.actorName }}</small>
+            @if (event.kind === 'RelationAdded' && text(event.newValues?.['code']); as code) {
+              <p class="content-text">{{ code }} · {{ event.newValues?.['kind'] === 'Duplicate' ? 'Duplicada' : 'Relacionada' }}</p>
+            }
             @if (event.kind === 'AttachmentAdded' && text(event.newValues?.['name']); as name) {
               <p class="content-text">{{ name }}</p>
             }

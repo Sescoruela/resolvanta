@@ -5,20 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Incident, IncidentApi, Level, Priority, Status } from './incident-api';
 import { IncidentConversation } from './incident-conversation';
-import { activeStatuses, failureMessage, failureStatus, levelLabels, levels, priorities, priorityLabels, statusLabels } from './incident-labels';
+import { IncidentRelations } from './incident-relations';
+import { activeStatuses, failureMessage, failureStatus, levelLabels, levels, priorities, priorityLabels, statusLabels, transitionDetailLabel, transitions } from './incident-labels';
 import { IncidentSession } from './incident-session';
 
-const transitions: Record<Status, Status[]> = {
-  New: ['InProgress', 'Cancelled'],
-  InProgress: ['WaitingForRequester', 'Resolved', 'Cancelled'],
-  WaitingForRequester: ['InProgress', 'Cancelled'],
-  Resolved: ['Closed', 'InProgress'],
-  Closed: ['InProgress'],
-  Cancelled: [],
-};
-
 @Component({
-  imports: [DatePipe, FormsModule, RouterLink, IncidentConversation],
+  imports: [DatePipe, FormsModule, RouterLink, IncidentConversation, IncidentRelations],
   templateUrl: './incident-detail.html',
   styleUrls: ['./incident-ui.css', './incident-detail.css'],
 })
@@ -134,15 +126,7 @@ export class IncidentDetail implements OnInit {
   }
 
   protected detailLabel(): string {
-    switch (this.nextStatus) {
-      case 'WaitingForRequester': return 'Información que necesitas';
-      case 'Resolved': return 'Solución';
-      case 'Closed': return 'Confirmación del cierre';
-      case 'Cancelled': return 'Motivo de cancelación';
-      case 'InProgress':
-        return this.ticket()?.status === 'Resolved' || this.ticket()?.status === 'Closed' ? 'Motivo de reapertura' : '';
-      default: return '';
-    }
+    return transitionDetailLabel(this.ticket()?.status, this.nextStatus);
   }
 
   private async apply(operation: 'asignar' | 'editar' | 'prioridad' | 'estado', payload: object,

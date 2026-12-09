@@ -121,6 +121,10 @@
         </form>
       }
 
+      @if (session.technician()) {
+        <app-incident-relations [incidentId]="current.id" (changed)="refresh()" />
+      }
+
       @if (options().length) {
         <form class="panel stack" (ngSubmit)="transition()">
           <h2>Cambiar estado</h2>

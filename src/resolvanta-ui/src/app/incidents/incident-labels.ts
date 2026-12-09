@@ -19,6 +19,26 @@ export const priorities = Object.keys(priorityLabels) as Priority[];
 export const levels = Object.keys(levelLabels) as Level[];
 export const activeStatuses: readonly Status[] = ['New', 'InProgress', 'WaitingForRequester'];
 
+export const transitions: Record<Status, Status[]> = {
+  New: ['InProgress', 'Cancelled'],
+  InProgress: ['WaitingForRequester', 'Resolved', 'Cancelled'],
+  WaitingForRequester: ['InProgress', 'Cancelled'],
+  Resolved: ['Closed', 'InProgress'],
+  Closed: ['InProgress'],
+  Cancelled: [],
+};
+
+export function transitionDetailLabel(from: Status | undefined, target: Status | ''): string {
+  switch (target) {
+    case 'WaitingForRequester': return 'Información que necesitas';
+    case 'Resolved': return 'Solución';
+    case 'Closed': return 'Confirmación del cierre';
+    case 'Cancelled': return 'Motivo de cancelación';
+    case 'InProgress': return from === 'Resolved' || from === 'Closed' ? 'Motivo de reapertura' : '';
+    default: return '';
+  }
+}
+
 export function failureStatus(error: unknown): number {
   return error instanceof HttpErrorResponse ? error.status : 0;
 }

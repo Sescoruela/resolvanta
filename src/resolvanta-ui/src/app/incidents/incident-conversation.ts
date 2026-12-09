@@ -16,6 +16,7 @@ const eventLabels: Record<string, string> = {
   CommentEdited: 'Comentario editado',
   AttachmentAdded: 'Archivo adjuntado',
   AttachmentWithdrawn: 'Adjunto retirado',
+  RelationAdded: 'Relación añadida',
 };
 
 @Component({

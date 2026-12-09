@@ -22,6 +22,17 @@ export const routes: Routes = [
       { path: 'tablero', loadComponent: () => import('./incidents/incident-board').then((m) => m.IncidentBoard) },
       { path: 'panel', loadComponent: () => import('./incidents/incident-summary').then((m) => m.IncidentSummary) },
       { path: 'avisos', loadComponent: () => import('./incidents/incident-notifications').then((m) => m.IncidentNotifications) },
+      {
+        path: 'conocimiento',
+        children: [
+          { path: '', pathMatch: 'full', loadComponent: () => import('./knowledge/article-library').then((m) => m.ArticleLibrary) },
+          { path: 'gestion', pathMatch: 'full', data: { management: true },
+            loadComponent: () => import('./knowledge/article-library').then((m) => m.ArticleLibrary) },
+          { path: 'gestion/nuevo', loadComponent: () => import('./knowledge/article-editor').then((m) => m.ArticleEditor) },
+          { path: 'gestion/:articleId', loadComponent: () => import('./knowledge/article-editor').then((m) => m.ArticleEditor) },
+          { path: ':articleId', loadComponent: () => import('./knowledge/article-reader').then((m) => m.ArticleReader) },
+        ],
+      },
       { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
     ],
   },

@@ -5,12 +5,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Incident, IncidentApi, Level, Priority, Status } from './incident-api';
 import { IncidentConversation } from './incident-conversation';
+import { IncidentArticleLinks } from '../knowledge/incident-article-links';
 import { IncidentRelations } from './incident-relations';
 import { activeStatuses, failureMessage, failureStatus, levelLabels, levels, priorities, priorityLabels, statusLabels, transitionDetailLabel, transitions } from './incident-labels';
 import { IncidentSession } from './incident-session';
 
 @Component({
-  imports: [DatePipe, FormsModule, RouterLink, IncidentConversation, IncidentRelations],
+  imports: [DatePipe, FormsModule, RouterLink, IncidentConversation, IncidentRelations, IncidentArticleLinks],
   templateUrl: './incident-detail.html',
   styleUrls: ['./incident-ui.css', './incident-detail.css'],
 })

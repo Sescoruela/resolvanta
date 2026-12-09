@@ -592,6 +592,103 @@ namespace Resolvanta.Web.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.Article", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("ClientCompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DraftBody")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<bool>("DraftPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DraftTitle")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int?>("PublishedNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientCompanyId");
+
+                    b.ToTable("Articles", "resolvanta", t =>
+                        {
+                            t.HasCheckConstraint("CK_Articles_AudienceCompany", "(\"Audience\" = 'Client') = (\"ClientCompanyId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.ArticleRevision", b =>
+                {
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("ArticleId", "Number")
+                        .HasName("PK_ArticleRevisions");
+
+                    b.HasIndex("AuthorId");
+
+                    b.ToTable("ArticleRevisions", "resolvanta");
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.IncidentArticleLink", b =>
+                {
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("IncidentId", "ArticleId")
+                        .HasName("PK_IncidentArticleLinks");
+
+                    b.HasIndex("ArticleId");
+
+                    b.ToTable("IncidentArticleLinks", "resolvanta");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -762,6 +859,44 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.HasOne("Resolvanta.Web.Incidents.Incident", null)
                         .WithMany()
                         .HasForeignKey("SecondIncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.Article", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Identity.ClientCompany", null)
+                        .WithMany()
+                        .HasForeignKey("ClientCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.ArticleRevision", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Knowledge.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Knowledge.IncidentArticleLink", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Knowledge.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -1,0 +1,109 @@
+<a class="back" routerLink="/incidencias/conocimiento/gestion">Volver a la gestión</a>
+<header class="page-head"><h1>{{ draft()?.archivedAt ? 'Artículo archivado' : id ? 'Editar artículo' : 'Nuevo artículo' }}</h1></header>
+@if (error()) {
+  <div class="notice notice-error" role="alert">
+    <span>{{ error() }}</span>
+    @if (id) { <button class="button secondary" type="button" [disabled]="loading() || saving()" (click)="load()">Cargar artículo</button> }
+  </div>
+}
+@if (saved()) { <p class="notice" role="status">{{ saved() }}</p> }
+@if (loading()) { <p class="loading" role="status">Cargando artículo…</p> }
+@if (access.technician() || access.admin()) {
+  <div class="knowledge-editor">
+    @if (draft(); as current) {
+      <div class="actions">
+        <p>{{ audienceLabels[current.audience] }}@if (current.companyName) { · {{ current.companyName }} }</p>
+        <span class="status">{{ current.archivedAt ? 'Archivado' : current.publishedNumber ? 'Versión publicada ' + current.publishedNumber : 'Borrador' }}</span>
+        @if (current.draftPending && current.publishedNumber && !current.archivedAt) {
+          <small>El borrador tiene cambios pendientes de publicar.</small>
+        }
+      </div>
+    }
+    @if (draft(); as current) {
+      @if (current.archivedAt) {
+        <section class="panel stack">
+          <h2>{{ current.draftTitle }}</h2>
+          <p class="content-text">{{ current.draftBody }}</p>
+        </section>
+      }
+    }
+    @if (!id || (draft() && !draft()?.archivedAt)) {
+      @if (!id) {
+        <section class="panel stack">
+          <label class="field">
+            <span>Visibilidad</span>
+            <select [ngModel]="audience" (ngModelChange)="selectAudience($event)">
+              <option value="Internal">Interno</option>
+              <option value="Shared">Compartido</option>
+              <option value="Client">Exclusivo de un cliente</option>
+            </select>
+          </label>
+          @if (audience === 'Client') {
+            <form class="search-panel" (ngSubmit)="findCompanies()">
+              <label class="field"><span>Buscar empresa</span><input name="companyQuery" [(ngModel)]="companyQuery" maxlength="160" /></label>
+              <button class="button secondary" [disabled]="searchingCompanies()" type="submit">Buscar empresa</button>
+            </form>
+            <label class="field">
+              <span>Empresa cliente</span>
+              <select [(ngModel)]="companyId">
+                <option value="">Selecciona una empresa</option>
+                @for (company of companies(); track company.id) {
+                  <option [value]="company.id">{{ company.name }}</option>
+                }
+              </select>
+            </label>
+          }
+        </section>
+      }
+      <form class="panel stack" (ngSubmit)="saveDraft()">
+        <label class="field"><span>Título</span><input name="title" [(ngModel)]="title" maxlength="160" required /></label>
+        <label class="field"><span>Contenido</span><textarea name="body" [(ngModel)]="body" maxlength="20000" required></textarea></label>
+        <button class="button" type="submit" [disabled]="saving() || loading() || !title.trim() || !body.trim()
+          || (!id && audience === 'Client' && !companyId)">Guardar borrador</button>
+      </form>
+    }
+    @if (draft(); as current) {
+      @if (!current.archivedAt) {
+        <div class="actions">
+          <button type="button" class="button" [disabled]="saving() || loading() || !current.draftPending || changed(current)"
+            (click)="update('publicar')">Publicar versión</button>
+          <button type="button" class="button secondary" [disabled]="saving() || loading()"
+            (click)="confirmingArchive = true">Archivar</button>
+          @if (current.publishedNumber) {
+            <a [routerLink]="['/incidencias/conocimiento', current.id]">Ver versión publicada</a>
+          }
+        </div>
+        @if (confirmingArchive) {
+          <section class="notice">
+            <p>El artículo se retirará de la biblioteca y de los enlaces visibles. Se conservará su historial.</p>
+            <div class="actions">
+              <button type="button" class="button" [disabled]="saving()" (click)="update('archivar')">Confirmar archivo</button>
+              <button type="button" class="button secondary" (click)="confirmingArchive = false">Cancelar</button>
+            </div>
+          </section>
+        }
+      }
+      @if (current.publishedNumber; as total) {
+        <section class="panel">
+          <h2>Versiones publicadas</h2>
+          <form class="search-panel" (ngSubmit)="loadRevision()">
+            <label class="field">
+              <span>Número de versión (1 a {{ total }})</span>
+              <input type="number" min="1" [max]="total" name="publishedRevision" [(ngModel)]="revisionNumber" required />
+            </label>
+            <button type="submit" class="button secondary" [disabled]="!revisionNumber || revisionNumber > total">Consultar versión</button>
+          </form>
+          @if (revision(); as old) {
+            <div class="revision-content">
+              <h3>{{ old.title }}</h3>
+              <small>Versión {{ old.number }} · {{ old.authorName }} · {{ old.publishedAt | date: 'dd/MM/yyyy HH:mm' }}</small>
+              <p class="content-text">{{ old.body }}</p>
+            </div>
+          }
+        </section>
+      }
+    }
+  </div>
+} @else {
+  <p class="notice notice-error" role="alert">Tu cuenta no tiene acceso a la gestión de artículos.</p>
+}

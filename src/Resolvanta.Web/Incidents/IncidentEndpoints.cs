@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Resolvanta.Web.Identity;
+using Resolvanta.Web.Knowledge;
 using Resolvanta.Web.Persistence;
 
 namespace Resolvanta.Web.Incidents;
@@ -25,6 +26,7 @@ internal static class IncidentEndpoints
         incidents.MapRelations();
         incidents.MapNotifications();
         incidents.MapSummary();
+        incidents.MapIncidentArticles();
     }
 
     private static async Task<IResult> CreateAsync(CreateRequest request, HttpContext http, ClaimsPrincipal principal,

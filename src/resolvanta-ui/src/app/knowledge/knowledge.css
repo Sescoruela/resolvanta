@@ -1,0 +1,10 @@
+.search-panel { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-bottom: .85rem; }
+.search-panel .field { flex: 1 1 14rem; }
+.entries { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.entry { display: grid; gap: .3rem; overflow-wrap: anywhere; }
+.entry a { width: fit-content; font-weight: 650; }
+.more { margin-top: .75rem; }
+.knowledge-editor { display: grid; gap: 1rem; }
+.knowledge-editor textarea { min-height: 15rem; }
+.revision-content { margin-top: .75rem; }
+.revision-content p { margin-top: .4rem; }

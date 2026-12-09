@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Resolvanta.Web.Identity;
 using Resolvanta.Web.Incidents;
+using Resolvanta.Web.Knowledge;
 
 namespace Resolvanta.Web.Persistence;
 
@@ -16,6 +17,9 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
     public DbSet<IncidentRelation> IncidentRelations => Set<IncidentRelation>();
     public DbSet<IncidentNotification> IncidentNotifications => Set<IncidentNotification>();
+    public DbSet<Article> Articles => Set<Article>();
+    public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
+    public DbSet<IncidentArticleLink> IncidentArticleLinks => Set<IncidentArticleLink>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,6 +98,32 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         notifications.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
         notifications.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.RecipientId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var articles = modelBuilder.Entity<Article>();
+        articles.Property(item => item.Audience).HasConversion<string>().HasMaxLength(16);
+        articles.Property(item => item.DraftTitle).HasMaxLength(Article.TitleLimit);
+        articles.Property(item => item.DraftBody).HasMaxLength(Article.BodyLimit);
+        articles.Property(item => item.Version).IsRowVersion();
+        articles.HasOne<ClientCompany>().WithMany().HasForeignKey(item => item.ClientCompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        articles.ToTable(table => table.HasCheckConstraint("CK_Articles_AudienceCompany",
+            "(\"Audience\" = 'Client') = (\"ClientCompanyId\" IS NOT NULL)"));
+
+        var revisions = modelBuilder.Entity<ArticleRevision>();
+        revisions.HasKey(item => new { item.ArticleId, item.Number }).HasName(ArticleManagement.RevisionKey);
+        revisions.Property(item => item.Title).HasMaxLength(Article.TitleLimit);
+        revisions.Property(item => item.Body).HasMaxLength(Article.BodyLimit);
+        revisions.HasOne<Article>().WithMany().HasForeignKey(item => item.ArticleId)
+            .OnDelete(DeleteBehavior.Restrict);
+        revisions.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.AuthorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var articleLinks = modelBuilder.Entity<IncidentArticleLink>();
+        articleLinks.HasKey(item => new { item.IncidentId, item.ArticleId }).HasName(IncidentArticleLink.PairKey);
+        articleLinks.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        articleLinks.HasOne<Article>().WithMany().HasForeignKey(item => item.ArticleId)
             .OnDelete(DeleteBehavior.Restrict);
 
         var events = modelBuilder.Entity<IncidentEvent>();

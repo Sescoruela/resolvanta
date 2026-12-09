@@ -1,0 +1,37 @@
+<section class="panel stack">
+  <h2>Artículos vinculados</h2>
+  @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+  @if (busy()) { <p class="loading" role="status">Cargando artículos…</p> }
+  <ul class="entries">
+    @for (article of links(); track article.id) {
+      <li><a [routerLink]="['/incidencias/conocimiento', article.id]">{{ article.title }}</a></li>
+    } @empty {
+      @if (!busy() && !error()) { <li class="muted">Sin artículos vinculados.</li> }
+    }
+  </ul>
+  @if (next() !== null) {
+    <button class="button secondary" type="button" (click)="load(true)" [disabled]="busy()">Cargar más artículos vinculados</button>
+  }
+  @if (session.technician()) {
+    <form class="search-panel" (ngSubmit)="search()">
+      <label class="field"><span>Buscar artículo para vincular</span><input name="linkedArticle" [(ngModel)]="query" maxlength="160" /></label>
+      <button class="button secondary" type="submit" [disabled]="linking()">Buscar</button>
+    </form>
+    @if (searched()) {
+      <ul class="entries">
+        @for (article of candidates(); track article.id) {
+          <li class="actions">
+            <span>{{ article.title }}</span>
+            <button class="button secondary" type="button" (click)="link(article)" [disabled]="linking()"
+              [attr.aria-label]="'Vincular ' + article.title">Vincular</button>
+          </li>
+        } @empty {
+          <li class="muted">No hay artículos disponibles para esta búsqueda.</li>
+        }
+      </ul>
+      @if (nextCandidate() !== null) {
+        <button type="button" class="button secondary" [disabled]="linking()" (click)="search(true)">Cargar más resultados</button>
+      }
+    }
+  }
+</section>

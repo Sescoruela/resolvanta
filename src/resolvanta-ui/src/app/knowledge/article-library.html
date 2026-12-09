@@ -1,0 +1,46 @@
+<header class="page-head">
+  <h1>{{ management ? 'Gestionar artículos' : 'Base de conocimiento' }}</h1>
+  <div class="actions">
+    @if (management) {
+      <a routerLink="/incidencias/conocimiento">Ver biblioteca</a>
+      @if (session.technician() || session.admin()) {
+        <a class="button" routerLink="/incidencias/conocimiento/gestion/nuevo">Nuevo artículo</a>
+      }
+    } @else if (session.technician() || session.admin()) {
+      <a class="button secondary" routerLink="/incidencias/conocimiento/gestion">Gestionar artículos</a>
+    }
+  </div>
+</header>
+
+<form class="search-panel" (ngSubmit)="search()">
+  <label class="field"><span>Buscar artículos</span><input name="articleSearch" [(ngModel)]="query" maxlength="160" /></label>
+  <button class="button" type="submit" [disabled]="busy()">Buscar</button>
+</form>
+@if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+@if (busy()) { <p class="loading" role="status">Cargando artículos…</p> }
+@if (management) {
+  <ul class="entries">
+    @for (row of drafts(); track row.id) {
+      <li class="panel entry">
+        <a [routerLink]="['/incidencias/conocimiento/gestion', row.id]">{{ row.draftTitle }}</a>
+        <small>{{ audienceLabels[row.audience] }} · {{ row.archivedAt ? 'Archivado' : row.publishedNumber ? 'Publicado' : 'Borrador' }}</small>
+      </li>
+    } @empty {
+      @if (!busy() && !error()) { <li class="empty">No se encontraron artículos.</li> }
+    }
+  </ul>
+} @else {
+  <ul class="entries">
+    @for (row of articles(); track row.id) {
+      <li class="panel entry">
+        <a [routerLink]="['/incidencias/conocimiento', row.id]">{{ row.title }}</a>
+        <small>Versión {{ row.number }}</small>
+      </li>
+    } @empty {
+      @if (!busy() && !error()) { <li class="empty">No se encontraron artículos publicados.</li> }
+    }
+  </ul>
+}
+@if (next() !== null) {
+  <button class="button secondary more" type="button" (click)="load(true)" [disabled]="busy()">Cargar más</button>
+}

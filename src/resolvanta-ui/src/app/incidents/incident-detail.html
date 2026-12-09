@@ -49,6 +49,7 @@
           }
         </section>
 
+        <app-incident-article-links [incidentId]="current.id" />
         <app-incident-conversation [ticket]="current" (changed)="refresh()" />
       }
     </div>

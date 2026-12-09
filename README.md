@@ -187,3 +187,17 @@ En **Panel**, los recuentos respetan el ámbito de la cuenta. Los tiempos medios
 desde la apertura hasta la resolución y el cierre. La muestra incluye los casos que conservan
 la fecha correspondiente y se actualiza al reabrir una incidencia. El administrador sin rol
 técnico ve los recuentos de la bandeja de asignación.
+
+### Base de conocimiento
+
+En **Conocimiento**, las cuentas del portal buscan y consultan los artículos publicados
+de su ámbito. Soporte y administración pueden crear borradores, publicar versiones y
+archivar. El ámbito se elige al crear el artículo. Los artículos internos son para cuentas
+internas autorizadas, los compartidos se publican en el portal y los exclusivos se limitan a
+su empresa cliente y al equipo técnico o administrador de la instalación.
+
+Editar un borrador conserva la versión pública anterior hasta que se publica la siguiente.
+El historial de gestión permite consultar las versiones publicadas con su autor y fecha.
+Soporte puede vincular artículos publicados desde el detalle de una incidencia. El portal
+muestra esos enlaces según los permisos de quien los consulta y retira los de artículos
+archivados. Los artículos exclusivos solo se pueden vincular a casos de su empresa.

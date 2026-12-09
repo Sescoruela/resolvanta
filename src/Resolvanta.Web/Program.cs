@@ -8,7 +8,10 @@ builder.Services.AddHealthChecks();
 var connectionString = builder.Configuration.GetConnectionString("Resolvanta");
 var identityEnabled = !string.IsNullOrWhiteSpace(connectionString);
 if (identityEnabled)
+{
     builder.AddAccountAccess(connectionString!);
+    builder.Services.AddSingleton<IncidentAttachmentStorage>();
+}
 
 var app = builder.Build();
 if (bootstrap)
@@ -27,6 +30,7 @@ app.UseStaticFiles();
 
 if (identityEnabled)
 {
+    _ = app.Services.GetRequiredService<IncidentAttachmentStorage>();
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseRateLimiter();

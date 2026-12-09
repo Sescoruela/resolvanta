@@ -174,23 +174,23 @@ internal static class IncidentConversation
         return Results.Ok(new { items, nextOffset = more ? skip + pageSize : (int?)null });
     }
 
-    private static async Task<(ApplicationUser User, IncidentAccess Access)?> ResolveAsync(
+    internal static async Task<(ApplicationUser User, IncidentAccess Access)?> ResolveAsync(
         ClaimsPrincipal principal, UserManager<ApplicationUser> users)
     {
         var user = await users.GetUserAsync(principal);
         return user is null ? null : (user, IncidentAccess.Resolve(principal, user));
     }
 
-    private static Task<bool> CanReadAsync(IncidentAccess access, ResolvantaDbContext db, Guid id,
+    internal static Task<bool> CanReadAsync(IncidentAccess access, ResolvantaDbContext db, Guid id,
         CancellationToken cancellationToken) =>
         access.WithContent(db.Incidents.AsNoTracking()).AnyAsync(item => item.Id == id, cancellationToken);
 
-    private static bool CanWrite(Incident incident) => incident.IsInTreatment || incident.Status == IncidentStatus.Resolved;
+    internal static bool CanWrite(Incident incident) => incident.IsInTreatment || incident.Status == IncidentStatus.Resolved;
 
     private static bool ValidPage(int? limit, int? offset) =>
         limit is not (<= 0 or > MaxPageSize) && offset is not (< 0 or > int.MaxValue - MaxPageSize);
 
-    private static IQueryable<IncidentComment> CommentScope(ResolvantaDbContext db, IncidentAccess access, Guid id)
+    internal static IQueryable<IncidentComment> CommentScope(ResolvantaDbContext db, IncidentAccess access, Guid id)
     {
         var technician = access.Technician;
         return db.IncidentComments.Where(comment => comment.IncidentId == id && (technician || !comment.IsInternal));

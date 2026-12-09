@@ -13,6 +13,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
     public DbSet<IncidentComment> IncidentComments => Set<IncidentComment>();
+    public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,6 +63,15 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         comments.HasOne<Incident>().WithMany().HasForeignKey(comment => comment.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
         comments.HasOne(comment => comment.Author).WithMany().HasForeignKey(comment => comment.AuthorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var attachments = modelBuilder.Entity<IncidentAttachment>();
+        attachments.Property(item => item.Name).HasMaxLength(200);
+        attachments.Property(item => item.MediaType).HasMaxLength(32);
+        attachments.HasIndex(item => new { item.IncidentId, item.WithdrawnAt });
+        attachments.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        attachments.HasOne(item => item.Comment).WithMany().HasForeignKey(item => item.CommentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         var events = modelBuilder.Entity<IncidentEvent>();

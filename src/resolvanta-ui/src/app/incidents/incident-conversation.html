@@ -14,7 +14,59 @@
   }
   @if (loading()) { <p class="loading" role="status">Cargando actividad…</p> }
 
+  <ng-template #attachmentControls let-commentId="commentId" let-label="label">
+    @for (attachment of attachmentsFor(commentId); track attachment.id) {
+      <div class="attachment-row">
+        <a [href]="attachmentUrl(attachment)" download>{{ attachment.name }}</a>
+        <small>{{ attachment.size | number }} bytes</small>
+        @if (session.technician()) {
+          <button type="button" class="text-button" [disabled]="attachmentBusy()"
+            [attr.aria-label]="'Retirar ' + attachment.name" (click)="beginWithdrawal(attachment)">Retirar</button>
+        }
+      </div>
+    }
+    @if (editable() && attachments()) {
+      <label class="attachment-control">
+        <span>{{ label }}</span>
+        <input type="file" accept=".pdf,.png,.jpg,.jpeg" [disabled]="attachmentBusy()"
+          (change)="uploadAttachment($event, commentId)" />
+      </label>
+    }
+  </ng-template>
+
   @if (tab() === 'comments') {
+    <section class="attachments" aria-label="Adjuntos de la incidencia">
+      <h3>Adjuntos de la incidencia</h3>
+      @if (attachmentError()) {
+        <div class="notice notice-error" role="alert">
+          <span>{{ attachmentError() }}</span>
+          @if (!attachments()) {
+            <button type="button" class="button secondary" [disabled]="attachmentLoading()"
+              (click)="loadAttachments()">Volver a cargar</button>
+          }
+        </div>
+      }
+      @if (attachmentLoading() && !attachments()) { <p class="loading" role="status">Cargando adjuntos…</p> }
+      @if (attachments(); as limits) {
+        @if (editable()) {
+          <p class="attachment-limits">PDF, PNG y JPEG. Hasta {{ limits.maxBytes / 1048576 | number: '1.0-2' }} MiB
+            por archivo y {{ limits.maxFiles }} archivos por incidencia.</p>
+        }
+      }
+      <ng-container *ngTemplateOutlet="attachmentControls; context: {commentId: null, label: 'Añadir archivo a la incidencia'}" />
+      @if (withdrawal) {
+        <form class="composer stack" (ngSubmit)="withdrawAttachment()">
+          <label class="field">
+            <span>Motivo para retirar {{ withdrawal.name }}</span>
+            <textarea name="withdrawalReason" maxlength="4000" [(ngModel)]="withdrawalReason" required></textarea>
+          </label>
+          <div class="actions">
+            <button class="button" type="submit" [disabled]="attachmentBusy() || !withdrawalReason.trim()">Confirmar retirada</button>
+            <button class="button secondary" type="button" [disabled]="attachmentBusy()" (click)="withdrawal = null">Cancelar</button>
+          </div>
+        </form>
+      }
+    </section>
     @if (notes().length) {
       <ol class="timeline">
         @for (comment of notes(); track comment.id) {
@@ -26,6 +78,8 @@
               @if (comment.editedAt) { <small>Editado</small> }
             </div>
             <p class="content-text">{{ comment.body }}</p>
+            <ng-container *ngTemplateOutlet="attachmentControls; context: {commentId: comment.id,
+              label: comment.isInternal ? 'Añadir archivo a la nota interna' : 'Añadir archivo al comentario'}" />
             @if (editable() && !editing && comment.authorId === session.user()?.id) {
               <button class="text-button" type="button" (click)="beginEdit(comment)">Editar comentario</button>
             }
@@ -71,6 +125,12 @@
               <time [attr.datetime]="event.createdAt">{{ event.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
             </div>
             <small>{{ event.actorName }}</small>
+            @if (event.kind === 'AttachmentAdded' && text(event.newValues?.['name']); as name) {
+              <p class="content-text">{{ name }}</p>
+            }
+            @if (event.kind === 'AttachmentWithdrawn' && text(event.previousValues?.['name']); as name) {
+              <p class="content-text">{{ name }}</p>
+            }
             @if (state(event.newValues?.['status']); as status) {
               <p class="content-text">
                 @if (state(event.previousValues?.['status']); as prior) { {{ prior }} → }

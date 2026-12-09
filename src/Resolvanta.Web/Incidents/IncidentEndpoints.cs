@@ -21,6 +21,7 @@ internal static class IncidentEndpoints
             .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Administrator));
         incidents.MapChanges();
         incidents.MapConversation();
+        incidents.MapAttachments();
     }
 
     private static async Task<IResult> CreateAsync(CreateRequest request, HttpContext http, ClaimsPrincipal principal,

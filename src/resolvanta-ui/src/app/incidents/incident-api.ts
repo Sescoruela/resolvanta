@@ -40,6 +40,20 @@ export interface Comment {
   version: number;
 }
 
+
+export interface Attachment {
+  id: string;
+  commentId: string | null;
+  name: string;
+  size: number;
+}
+
+export interface AttachmentList {
+  items: Attachment[];
+  maxBytes: number;
+  maxFiles: number;
+}
+
 export interface HistoryItem {
   id: string;
   kind: string;
@@ -116,14 +130,40 @@ export class IncidentApi {
     return this.write<Comment>(`${this.root}/${id}/comentarios/${commentId}/editar`, { body, version });
   }
 
+
+  attachments(id: string) {
+    return firstValueFrom(this.http.get<AttachmentList>(this.attachmentUrl(id)));
+  }
+
+  attachmentUrl(id: string, attachmentId?: string) {
+    const path = `${this.root}/${id}/adjuntos`;
+    return attachmentId ? `${path}/${attachmentId}` : path;
+  }
+
+  async uploadAttachment(id: string, file: File, commentId: string | null) {
+    await this.csrf();
+    return firstValueFrom(this.http.post<Attachment>(this.attachmentUrl(id), file, {
+      params: commentId ? { commentId } : {},
+      headers: { 'X-Attachment-Name': encodeURIComponent(file.name) },
+    }));
+  }
+
+  withdrawAttachment(id: string, attachmentId: string, reason: string) {
+    return this.write<void>(`${this.attachmentUrl(id, attachmentId)}/retirar`, { reason });
+  }
+
   private page<T>(id: string, resource: string, offset: number) {
     return firstValueFrom(this.http.get<OffsetPage<T>>(`${this.root}/${id}/${resource}`, {
       params: { offset },
     }));
   }
 
+  private csrf() {
+    return firstValueFrom(this.http.get('/api/auth/csrf', { responseType: 'text' }));
+  }
+
   private async write<T>(path: string, body: object): Promise<T> {
-    await firstValueFrom(this.http.get('/api/auth/csrf', { responseType: 'text' }));
+    await this.csrf();
     return firstValueFrom(this.http.post<T>(path, body));
   }
 }

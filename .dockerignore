@@ -12,3 +12,4 @@
 **/.vscode/
 **/.editorconfig
 **/.env*
+src/Resolvanta.Web/private/

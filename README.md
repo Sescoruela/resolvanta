@@ -144,3 +144,22 @@ docker run --rm -p 127.0.0.1:8080:8080 resolvanta:local
 ```
 
 La portada queda en `http://localhost:8080` y el punto de salud en `http://localhost:8080/healthz`.
+
+### Adjuntos de incidencias
+
+Con PostgreSQL configurado, el portal admite PDF, PNG y JPEG en incidencias y comentarios existentes.
+El límite inicial es de 10 MiB por archivo y cinco adjuntos activos por incidencia. Las notas internas
+mantienen sus permisos al listar y descargar archivos. Soporte puede retirar un adjunto con un motivo,
+que se guarda junto con el actor y la fecha en el historial técnico.
+
+Configura el directorio privado con `IncidentAttachments__Directory`. Por defecto, la API local usa
+`private/attachments` dentro del directorio de contenido de la API. En Docker, monta un volumen persistente en
+`/var/lib/resolvanta/attachments`. Usa un directorio dedicado y mantenlo fuera de la raíz pública.
+Los límites `IncidentAttachments__MaxBytes` y `IncidentAttachments__MaxFiles` admiten hasta 25 MiB y
+100 adjuntos activos respectivamente. Los bytes se eliminan al retirar el adjunto y la base de datos
+conserva los metadatos de auditoría. Incluye la base y el directorio privado al respaldar la instalación.
+
+La API comprueba la extensión y la firma del contenido. Si falla el borrado físico, la retirada
+sigue bloqueando la descarga y soporte puede reintentar el borrado desde el formulario. Una parada
+brusca durante la escritura puede dejar archivos huérfanos en el directorio privado, sin acceso
+desde el portal.

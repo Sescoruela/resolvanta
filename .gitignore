@@ -9,3 +9,5 @@
 .env.*
 !.env.example
 .resolvanta-keys/
+src/Resolvanta.Web/private/
+/private/attachments/

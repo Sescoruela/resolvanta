@@ -19,8 +19,14 @@ function Send-ConcurrentPosts([string]$Base, [string]$Path, [hashtable[]]$Action
             $messages.Add($message)
             $null = $message.Headers.TryAddWithoutValidation('Cookie', $action.Client.Cookies.GetCookieHeader($uri))
             $message.Headers.Add('X-XSRF-TOKEN', $action.Client.Cookies.GetCookies([Uri]$Base)['XSRF-TOKEN'].Value)
-            $content = $action.Body | ConvertTo-Json -Compress
-            $message.Content = [Net.Http.StringContent]::new($content, [Text.Encoding]::UTF8, 'application/json')
+            if ($action.AttachmentName) {
+                $message.Headers.Add('X-Attachment-Name', [Uri]::EscapeDataString($action.AttachmentName))
+                $message.Content = [Net.Http.ByteArrayContent]::new($action.Bytes)
+                $message.Content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new('application/octet-stream')
+            } else {
+                $content = $action.Body | ConvertTo-Json -Compress
+                $message.Content = [Net.Http.StringContent]::new($content, [Text.Encoding]::UTF8, 'application/json')
+            }
         }
         $pending = foreach ($message in $messages) { $http.SendAsync($message) }
         foreach ($task in $pending) {

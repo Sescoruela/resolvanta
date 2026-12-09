@@ -395,6 +395,46 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.ToTable("Incidents", "resolvanta");
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommentId");
+
+                    b.HasIndex("IncidentId", "WithdrawnAt");
+
+                    b.ToTable("IncidentAttachments", "resolvanta");
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentComment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -578,6 +618,22 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasForeignKey("RequesterId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentAttachment", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Incidents.IncidentComment", "Comment")
+                        .WithMany()
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Comment");
                 });
 
             modelBuilder.Entity("Resolvanta.Web.Incidents.IncidentComment", b =>

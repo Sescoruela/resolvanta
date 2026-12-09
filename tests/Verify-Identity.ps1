@@ -20,6 +20,9 @@ $environment = @{
     DOTNET_ENVIRONMENT = 'Development'
     'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' = 'None'
     Access__KeysPath = (Join-Path $scratch 'keys')
+    IncidentAttachments__Directory = (Join-Path $scratch 'attachments')
+    IncidentAttachments__MaxBytes = '128'
+    IncidentAttachments__MaxFiles = '3'
     Smtp__Host = '127.0.0.1'
     Smtp__From = 'soporte@example.test'
     Smtp__Security = 'None'
@@ -127,6 +130,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 
 . (Join-Path $PSScriptRoot 'Verify-IncidentWorkflow.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentConversation.ps1')
+. (Join-Path $PSScriptRoot 'Verify-IncidentAttachments.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -196,7 +200,7 @@ select '$([Guid]::NewGuid())', "Id", "CreatedById", 'DescriptionChanged', now(),
     dotnet ef database update --project src/Resolvanta.Web --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Volver a aplicar la migración debe ser seguro.' }
     $history = Invoke-TestSql 'select count(*) from public."__EFMigrationsHistory";'
-    if ($history -cne '5') { throw 'El historial público no conservó las cinco migraciones.' }
+    if ($history -cne '6') { throw 'El historial público no conservó las seis migraciones.' }
     $priorEvent = Invoke-TestSql @"
 select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "IncidentId" = '$legacyId' and "CommentId" is null;
 "@
@@ -338,6 +342,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     }
     Verify-IncidentWorkflow $incidentFixture
     Verify-IncidentConversation $incidentFixture
+    Verify-IncidentAttachments $incidentFixture $environment.IncidentAttachments__Directory
 
     $codeFilter = '/api/incidencias?q=' + [Uri]::EscapeDataString($firstIncident.code)
     $byCode = Send-Request $base $codeFilter $client 200

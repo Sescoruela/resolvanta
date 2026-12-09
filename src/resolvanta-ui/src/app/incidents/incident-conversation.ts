@@ -1,8 +1,8 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, OnChanges, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Comment, HistoryItem, Incident, IncidentApi, Status } from './incident-api';
+import { Attachment, AttachmentList, Comment, HistoryItem, Incident, IncidentApi, Status } from './incident-api';
 import { activeStatuses, failureMessage, failureStatus, statusLabels } from './incident-labels';
 import { IncidentSession } from './incident-session';
 
@@ -14,11 +14,13 @@ const eventLabels: Record<string, string> = {
   StateChanged: 'Estado actualizado',
   CommentAdded: 'Comentario publicado',
   CommentEdited: 'Comentario editado',
+  AttachmentAdded: 'Archivo adjuntado',
+  AttachmentWithdrawn: 'Adjunto retirado',
 };
 
 @Component({
   selector: 'app-incident-conversation',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, DecimalPipe, FormsModule, NgTemplateOutlet],
   templateUrl: './incident-conversation.html',
   styleUrls: ['./incident-ui.css', './incident-conversation.css'],
 })
@@ -44,15 +46,29 @@ export class IncidentConversation implements OnChanges {
   protected editing: Comment | null = null;
   protected draft = '';
 
+  protected readonly attachments = signal<AttachmentList | null>(null);
+  protected readonly attachmentBusy = signal(false);
+  protected readonly attachmentLoading = signal(false);
+  protected readonly attachmentError = signal('');
+  protected withdrawal: Attachment | null = null;
+  protected withdrawalReason = '';
+  private attachmentRequest = 0;
+
   private generation = 0;
   private activeTicket = '';
   private readonly api = inject(IncidentApi);
   private readonly router = inject(Router);
 
   ngOnChanges() {
+    void this.loadAttachments();
     const id = this.ticket().id;
     if (this.activeTicket !== id) {
       this.activeTicket = id;
+      this.attachments.set(null);
+      this.attachmentError.set('');
+      this.withdrawal = null;
+      this.notes.set([]);
+      this.events.set([]);
       this.body = '';
       this.editing = null;
       this.draft = '';
@@ -70,6 +86,90 @@ export class IncidentConversation implements OnChanges {
 
   protected reload() {
     return this.fetch(this.tab(), 0, true);
+  }
+
+  protected attachmentsFor(commentId: string | null) {
+    return this.attachments()?.items.filter((item) => item.commentId === commentId) ?? [];
+  }
+
+  protected attachmentUrl(attachment: Attachment) {
+    return this.api.attachmentUrl(this.ticket().id, attachment.id);
+  }
+
+  protected beginWithdrawal(attachment: Attachment) {
+    this.withdrawal = attachment;
+    this.withdrawalReason = '';
+  }
+
+  protected uploadAttachment(event: Event, commentId: string | null) {
+    const control = event.target as HTMLInputElement;
+    const file = control.files?.[0];
+    control.value = '';
+    if (!file) return;
+    if (file.size > (this.attachments()?.maxBytes ?? 0)) {
+      this.attachmentError.set('El archivo supera el tamaño permitido.');
+      return;
+    }
+    void this.saveAttachment(() => this.api.uploadAttachment(this.ticket().id, file, commentId));
+  }
+
+  protected withdrawAttachment() {
+    const attachment = this.withdrawal;
+    if (!attachment || !this.withdrawalReason.trim()) return;
+    void this.saveAttachment(() =>
+      this.api.withdrawAttachment(this.ticket().id, attachment.id, this.withdrawalReason.trim()));
+  }
+
+  protected async loadAttachments() {
+    const id = this.ticket().id;
+    const request = ++this.attachmentRequest;
+    this.attachmentLoading.set(true);
+    try {
+      const result = await this.api.attachments(id);
+      if (request === this.attachmentRequest) this.attachments.set(result);
+    } catch (error) {
+      if (request !== this.attachmentRequest) return;
+      if (failureStatus(error) === 401) {
+        await this.router.navigateByUrl('/acceder');
+        return;
+      }
+      this.attachmentError.set('No se pudieron cargar los adjuntos.');
+    } finally {
+      if (request === this.attachmentRequest) this.attachmentLoading.set(false);
+    }
+  }
+
+  private async saveAttachment(write: () => Promise<unknown>) {
+    if (this.attachmentBusy()) return;
+    const id = this.ticket().id;
+    this.attachmentError.set('');
+    this.attachmentBusy.set(true);
+    try {
+      await write();
+      if (id !== this.ticket().id) return;
+      this.withdrawal = null;
+      this.changed.emit();
+    } catch (error) {
+      if (id !== this.ticket().id) return;
+      const status = failureStatus(error);
+      if (status === 401) {
+        await this.router.navigateByUrl('/acceder');
+      } else if (status === 413) {
+        this.attachmentError.set('El archivo supera el tamaño permitido.');
+      } else if (status === 415) {
+        this.attachmentError.set('Selecciona un PDF, PNG o JPEG válido.');
+      } else if (status === 409) {
+        this.attachmentError.set('La incidencia ha cambiado o ha alcanzado el límite de adjuntos.');
+        this.changed.emit();
+      } else if (status === 503 && this.withdrawal) {
+        this.attachmentError.set('La descarga está bloqueada. Reintenta la retirada para completar el borrado.');
+        this.changed.emit();
+      } else {
+        this.attachmentError.set(failureMessage(error, 'No se pudo guardar el cambio en los adjuntos.'));
+      }
+    } finally {
+      this.attachmentBusy.set(false);
+    }
   }
 
   protected loadMore() {

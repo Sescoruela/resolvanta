@@ -1,6 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { catchError, distinctUntilChanged, EMPTY, Subject, switchMap, timer } from 'rxjs';
+import { ArticleSummary, KnowledgeApi } from '../knowledge/knowledge-api';
 import { IncidentApi } from './incident-api';
 import { failureMessage, failureStatus } from './incident-labels';
 import { IncidentSession } from './incident-session';
@@ -8,16 +11,46 @@ import { IncidentSession } from './incident-session';
 @Component({
   imports: [FormsModule, RouterLink],
   templateUrl: './incident-create.html',
-  styleUrl: './incident-ui.css',
+  styleUrls: ['./incident-ui.css', './incident-create.css'],
 })
 export class IncidentCreate {
   protected readonly session = inject(IncidentSession);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
+  protected readonly suggestions = signal<ArticleSummary[]>([]);
+  protected readonly suggestionError = signal(false);
   protected title = '';
   protected description = '';
   private readonly api = inject(IncidentApi);
   private readonly router = inject(Router);
+
+  private readonly knowledge = inject(KnowledgeApi);
+  private readonly draftChanges = new Subject<{ title: string; description: string }>();
+
+  constructor() {
+    this.draftChanges.pipe(
+      distinctUntilChanged((previous, current) =>
+        previous.title === current.title && previous.description === current.description),
+      switchMap((draft) => {
+        this.suggestions.set([]);
+        this.suggestionError.set(false);
+        if (!/[\p{L}\p{N}]{3}/u.test(draft.title + ' ' + draft.description)) return EMPTY;
+
+        return timer(350).pipe(
+          switchMap(() => this.knowledge.suggest(draft)),
+          catchError(() => {
+            this.suggestionError.set(true);
+            return EMPTY;
+          }),
+        );
+      }),
+      takeUntilDestroyed(),
+    ).subscribe((articles) => this.suggestions.set(articles));
+  }
+
+  protected updateSuggestions() {
+    this.draftChanges.next({ title: this.title.trim(), description: this.description.trim() });
+  }
 
   protected async submit() {
     if (this.saving()) return;

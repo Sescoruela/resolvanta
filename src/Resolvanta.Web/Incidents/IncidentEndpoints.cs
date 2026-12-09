@@ -38,7 +38,7 @@ internal static class IncidentEndpoints
             return Results.Unauthorized();
 
         var access = IncidentAccess.Resolve(principal, user);
-        if (!(access.Customer || access.Employee || access.Technician) ||
+        if (!access.CanOpen ||
             (!access.Technician && request.RequesterId is Guid requestedBy && requestedBy != user.Id))
             return Results.Forbid();
 

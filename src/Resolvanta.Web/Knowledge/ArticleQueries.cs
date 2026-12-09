@@ -11,7 +11,7 @@ internal static class ArticleQueries
     public static bool CanManage(this IncidentAccess access) => access.Technician || access.Administrator;
 
     public static IQueryable<ArticleRevision> Published(ResolvantaDbContext db, IncidentAccess access,
-        Incident? incident = null)
+        Incident? incident = null, bool forNewIncident = false)
     {
         var installation = access.CanManage();
         var internalAccount = installation || access.Employee;
@@ -24,9 +24,9 @@ internal static class ArticleQueries
              (article.Audience == ArticleAudience.Client &&
               (installation || (customer && article.ClientCompanyId == companyId)))));
 
-        if (incident is not null)
+        if (incident is not null || forNewIncident)
         {
-            var incidentCompany = incident.ClientCompanyId;
+            var incidentCompany = incident is null ? access.CompanyId : incident.ClientCompanyId;
             allowed = allowed.Where(article => article.Audience != ArticleAudience.Client ||
                 article.ClientCompanyId == incidentCompany);
         }

@@ -1,0 +1,3 @@
+.suggestions { display: grid; gap: .35rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .55rem; background: #f5faf6; }
+.suggestions ul { margin: 0; padding-inline-start: 1.2rem; }
+.suggestions li { margin-block: .2rem; overflow-wrap: anywhere; }

@@ -10,12 +10,27 @@
   <form class="panel stack" style="max-width: 48rem" #creation="ngForm" (ngSubmit)="creation.valid && submit()">
     <label class="field">
       <span>Título</span>
-      <input name="title" maxlength="160" [(ngModel)]="title" required />
+      <input name="title" maxlength="160" [ngModel]="title" (ngModelChange)="title = $event; updateSuggestions()" required />
     </label>
     <label class="field">
       <span>Descripción</span>
-      <textarea name="description" rows="7" maxlength="8000" [(ngModel)]="description" required></textarea>
+      <textarea name="description" rows="7" maxlength="8000" [ngModel]="description" (ngModelChange)="description = $event; updateSuggestions()" required></textarea>
     </label>
+    <div aria-live="polite">
+      @if (suggestions().length) {
+        <section class="suggestions" aria-label="Artículos que pueden ayudarte">
+          <h2>Artículos que pueden ayudarte</h2>
+          <ul>
+            @for (article of suggestions(); track article.id) {
+              <li><a [routerLink]="['/incidencias/conocimiento', article.id]" target="_blank" rel="noopener noreferrer">{{ article.title }}</a></li>
+            }
+          </ul>
+          <small>Los artículos se abren en otra pestaña.</small>
+        </section>
+      } @else if (suggestionError()) {
+        <p class="muted">No se pudieron cargar las sugerencias.</p>
+      }
+    </div>
     @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
     <div class="actions">
       <button class="button" type="submit" [disabled]="saving() || creation.invalid || !title.trim() || !description.trim()">Abrir incidencia</button>

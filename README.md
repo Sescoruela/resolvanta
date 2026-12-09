@@ -201,3 +201,8 @@ El historial de gestión permite consultar las versiones publicadas con su autor
 Soporte puede vincular artículos publicados desde el detalle de una incidencia. El portal
 muestra esos enlaces según los permisos de quien los consulta y retira los de artículos
 archivados. Los artículos exclusivos solo se pueden vincular a casos de su empresa.
+
+Al redactar una incidencia, el portal sugiere hasta tres artículos publicados de su ámbito,
+priorizando las coincidencias en el título. Los enlaces se abren en otra pestaña para
+conservar el formulario. La incidencia se puede enviar mientras se buscan sugerencias o
+cuando la consulta no devuelve resultados.

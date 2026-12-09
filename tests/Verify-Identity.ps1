@@ -134,6 +134,7 @@ function Read-MailToken([string]$Mailbox, [string]$Address, [string]$Route, [str
 . (Join-Path $PSScriptRoot 'Verify-IncidentRelations.ps1')
 . (Join-Path $PSScriptRoot 'Verify-IncidentNotifications.ps1')
 . (Join-Path $PSScriptRoot 'Verify-KnowledgeArticles.ps1')
+. (Join-Path $PSScriptRoot 'Verify-ArticleSuggestions.ps1')
 
 function New-ConcurrentIncidents([string]$Base, [Microsoft.PowerShell.Commands.WebRequestSession]$Client) {
     $actions = foreach ($number in 1..4) {
@@ -384,6 +385,7 @@ select "PreviousValues"->>'title' from resolvanta."IncidentEvents" where "Incide
     'PASS: búsqueda, filtros combinados y lista de técnicos sin fugas de información.'
     Verify-IncidentNotificationsAndSummary $incidentFixture
     Verify-KnowledgeArticles $incidentFixture
+    Verify-ArticleSuggestions $incidentFixture
 
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = 'inexistente@example.test' }
     Send-Request $base '/api/auth/recuperar' $client 202 @{ email = $email }

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, switchMap } from 'rxjs';
 import { OffsetPage } from '../incidents/incident-api';
 
 export type ArticleAudience = 'Internal' | 'Shared' | 'Client';
@@ -43,6 +43,10 @@ export class KnowledgeApi {
 
   library(q: string, offset: number) {
     return this.page<ArticleSummary>(this.root, offset, q);
+  }
+
+  suggest(draft: { title: string; description: string }) {
+    return this.post<ArticleSummary[]>(this.root + '/sugerencias', draft);
   }
 
   published(id: string) {
@@ -89,8 +93,13 @@ export class KnowledgeApi {
     return firstValueFrom(this.http.get<OffsetPage<T>>(path, { params: { offset, q } }));
   }
 
-  private async write<T>(path: string, body: object) {
-    await firstValueFrom(this.http.get('/api/auth/csrf', { responseType: 'text' }));
-    return firstValueFrom(this.http.post<T>(path, body));
+  private write<T>(path: string, body: object) {
+    return firstValueFrom(this.post<T>(path, body));
+  }
+
+  private post<T>(path: string, body: object) {
+    return this.http.get('/api/auth/csrf', { responseType: 'text' }).pipe(
+      switchMap(() => this.http.post<T>(path, body)),
+    );
   }
 }

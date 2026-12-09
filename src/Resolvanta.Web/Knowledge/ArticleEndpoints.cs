@@ -14,6 +14,7 @@ internal static class ArticleEndpoints
         var group = app.MapGroup("/api/conocimiento").RequireAuthorization()
             .AddEndpointFilter(IdentityModule.ValidateCsrfAsync);
         group.MapGet("", ListAsync);
+        group.MapPost("/sugerencias", ArticleSuggestions.FindAsync);
         group.MapGet("/{id:guid}", GetAsync);
         group.MapArticleManagement();
     }

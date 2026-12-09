@@ -16,6 +16,8 @@ internal sealed record IncidentAccess(Guid UserId, Guid? CompanyId, bool Custome
             internalAccount && principal.IsInRole(AccountRoles.Administrator));
     }
 
+    public bool CanOpen => Customer || Employee || Technician;
+
     public IQueryable<Incident> WithContent(IQueryable<Incident> incidents)
     {
         if (Technician)

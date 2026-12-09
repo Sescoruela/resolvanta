@@ -16,7 +16,7 @@ internal sealed class AiOptions
 
     public bool CanUseOpenAi =>
         string.Equals(Provider, "OpenAI", StringComparison.OrdinalIgnoreCase) &&
-        !string.IsNullOrWhiteSpace(Model) && !string.IsNullOrWhiteSpace(ApiKey) &&
+        !string.IsNullOrWhiteSpace(Model) && Model.Length <= 200 && !string.IsNullOrWhiteSpace(ApiKey) &&
         !ApiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)) &&
         MaxOutputTokens is >= 128 and <= 2000 &&
         TimeoutSeconds is >= 1 and <= 60 &&

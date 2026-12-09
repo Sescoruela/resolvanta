@@ -35,6 +35,28 @@ export interface AiSourceReference {
   title: string;
 }
 
+export type AiPeriod = 7 | 30;
+
+interface AiEvaluationModel {
+  provider: string;
+  model: string;
+  attempts: number;
+  outcomes: { ready: number; noSources: number; failed: number; interrupted: number; running: number };
+  reviews: {
+    manualAccepted: number; manualCorrected: number; discarded: number; superseded: number;
+    autoPending: number; autoAccepted: number; autoNeedsCorrection: number;
+  };
+  latency: { samples: number; averageMs: number | null };
+  input: { samples: number; tokens: number | null };
+  output: { samples: number; tokens: number | null };
+}
+
+export interface AiEvaluationReport {
+  since: string;
+  until: string;
+  models: AiEvaluationModel[];
+}
+
 export interface AiProposal {
   status: 'Idle' | 'Queued' | 'Running' | 'Ready' | 'NoSources' | 'Failed' | 'Discarded' | 'Sent' | 'AutoSent' | 'Reviewed';
   version?: number;
@@ -45,6 +67,7 @@ export interface AiProposal {
   sources?: AiSourceReference[];
   replyCommentId?: string | null;
   reviewedAt?: string | null;
+  reviewNeedsCorrection?: boolean | null;
 }
 
 export interface Comment {
@@ -182,6 +205,10 @@ export class IncidentApi {
   }
 
 
+
+  aiEvaluation(days: AiPeriod) {
+    return firstValueFrom(this.http.get<AiEvaluationReport>(this.root + '/ia/evaluacion', { params: { days } }));
+  }
 
   proposal(id: string) {
     return firstValueFrom(this.http.get<AiProposal>(`${this.root}/${id}/ia/propuesta`));

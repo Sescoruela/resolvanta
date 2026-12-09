@@ -250,3 +250,18 @@ urgencia bajos y una única fuente vigente con texto preaprobado. Soporte define
 texto al publicar la versión del artículo. La conversación identifica el envío
 automático y el equipo puede marcarlo como revisado. El envío conserva el estado de
 la incidencia.
+
+### Evaluación de IA
+
+En **Evaluación de IA**, soporte compara los intentos de los últimos 7 o 30 días por
+proveedor y modelo. Cada generación conserva su resultado aunque se vuelva a generar
+la propuesta. El panel diferencia respuestas aceptadas tal cual, corregidas y enviadas,
+descartadas y regeneradas. En los envíos automáticos registra si están pendientes, si
+soporte los considera conformes o si requieren corrección.
+
+La latencia mide desde que se toma la tarea hasta que se obtiene el resultado de la
+preparación y del proveedor. El tiempo en cola queda fuera. Los tokens suman únicamente
+los valores que informa el proveedor. Cada métrica muestra su número de muestras y
+los totales se presentan sin contenido de incidencias ni datos de los solicitantes.
+La batería con proveedor simulado verifica casos con respuesta, sin fuente y con alcance
+restringido. El panel empieza a registrar iteraciones desde esta versión.

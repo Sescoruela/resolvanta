@@ -47,7 +47,7 @@ internal static class AiProposalEndpoints
         return Results.Ok(new
         {
             proposal.Status, proposal.Version, proposal.Impact, proposal.Urgency, proposal.Summary, proposal.Draft,
-            sources = proposal.References(), proposal.ReplyCommentId, proposal.ReviewedAt, proposal.LatencyMs,
+            sources = proposal.References(), proposal.ReplyCommentId, proposal.ReviewedAt, proposal.ReviewNeedsCorrection, proposal.LatencyMs,
             proposal.InputTokens, proposal.OutputTokens
         });
     }
@@ -75,6 +75,9 @@ internal static class AiProposalEndpoints
                 proposal.Status is ProposalStatus.Sent or ProposalStatus.AutoSent or ProposalStatus.Reviewed)
                 return Results.Conflict();
 
+            if (proposal.Status == ProposalStatus.Ready)
+                await AiProposalAttempt.RecordDecisionAsync(db, proposal, AiReviewDecision.Superseded, cancellationToken);
+            proposal.CurrentAttemptId = null;
             proposal.Status = ProposalStatus.Queued;
             proposal.Automatic = false;
             proposal.UpdatedAt = now;
@@ -102,6 +105,7 @@ internal static class AiProposalEndpoints
         if (proposal.Version != request.Version || proposal.Status != ProposalStatus.Ready)
             return Results.Conflict();
 
+        await AiProposalAttempt.RecordDecisionAsync(db, proposal, AiReviewDecision.Discarded, cancellationToken);
         proposal.Status = ProposalStatus.Discarded;
         proposal.UpdatedAt = clock.GetUtcNow();
         return await SaveAsync(db, cancellationToken) ? Results.NoContent() : Results.Conflict();
@@ -132,6 +136,8 @@ internal static class AiProposalEndpoints
 
         var now = clock.GetUtcNow();
         var comment = IncidentConversation.AddComment(db, incident, actor, body, false, now, sourceData: proposal.Sources);
+        await AiProposalAttempt.RecordDecisionAsync(db, proposal,
+            body == proposal.Draft ? AiReviewDecision.ManualAccepted : AiReviewDecision.ManualCorrected, cancellationToken);
         proposal.Status = ProposalStatus.Sent;
         proposal.ReplyCommentId = comment.Id;
         proposal.ReviewedById = actor;
@@ -142,7 +148,7 @@ internal static class AiProposalEndpoints
             ? Results.NoContent() : Results.Conflict();
     }
 
-    private static async Task<IResult> ReviewAsync(Guid id, VersionRequest request, HttpContext http,
+    private static async Task<IResult> ReviewAsync(Guid id, ReviewRequest request, HttpContext http,
         UserManager<ApplicationUser> users, ResolvantaDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var proposal = await db.IncidentAiProposals.FindAsync([id], cancellationToken);
@@ -154,6 +160,9 @@ internal static class AiProposalEndpoints
         if (!Guid.TryParse(users.GetUserId(http.User), out var actor))
             return Results.Unauthorized();
 
+        proposal.ReviewNeedsCorrection = request.NeedsCorrection ?? false;
+        await AiProposalAttempt.RecordDecisionAsync(db, proposal, proposal.ReviewNeedsCorrection.Value
+            ? AiReviewDecision.AutoNeedsCorrection : AiReviewDecision.AutoAccepted, cancellationToken);
         proposal.Status = ProposalStatus.Reviewed;
         proposal.ReviewedAt = clock.GetUtcNow();
         proposal.UpdatedAt = proposal.ReviewedAt.Value;
@@ -180,5 +189,6 @@ internal static class AiProposalEndpoints
     }
 
     internal sealed record VersionRequest(uint? Version);
+    internal sealed record ReviewRequest(uint? Version, bool? NeedsCorrection);
     internal sealed record SendRequest(uint? Version, string? Body);
 }

@@ -54,9 +54,20 @@ describe('Incident AI proposal', () => {
     }, { status: 'Reviewed', version: 13, replyCommentId: 'comment', reviewedAt: '2026-01-02T10:00:00Z' });
     expect(element.querySelector('button[type="submit"]')).toBeNull();
     [...element.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.trim() === 'Marcar como revisada')!.click();
+      .find((button) => button.textContent?.trim() === 'Conforme')!.click();
     await renderChanges(fixture);
-    expect(proposalAction).toHaveBeenCalledWith(ticket.id, 'revisar', { version: 12 });
+    expect(proposalAction).toHaveBeenCalledWith(ticket.id, 'revisar', { version: 12, needsCorrection: false });
     expect(element.textContent).toContain('Respuesta automática revisada');
+  });
+
+  it('records when a sent reply requires correction', async () => {
+    const { fixture, element, proposalAction } = await render({
+      status: 'AutoSent', version: 12, replyCommentId: 'comment',
+    }, { status: 'Reviewed', version: 13, replyCommentId: 'comment', reviewNeedsCorrection: true });
+    [...element.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === 'Requiere corrección')!.click();
+    await renderChanges(fixture);
+    expect(proposalAction).toHaveBeenCalledWith(ticket.id, 'revisar', { version: 12, needsCorrection: true });
+    expect(element.textContent).toContain('requiere corrección');
   });
 });

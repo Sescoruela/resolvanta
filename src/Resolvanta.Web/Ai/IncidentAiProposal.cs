@@ -16,6 +16,7 @@ internal sealed class IncidentAiProposal
     public bool Automatic { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? ClaimId { get; set; }
+    public Guid? CurrentAttemptId { get; set; }
     public uint? IncidentVersion { get; set; }
     public IncidentLevel? Impact { get; set; }
     public IncidentLevel? Urgency { get; set; }
@@ -25,6 +26,7 @@ internal sealed class IncidentAiProposal
     public Guid? ReplyCommentId { get; set; }
     public Guid? ReviewedById { get; set; }
     public DateTimeOffset? ReviewedAt { get; set; }
+    public bool? ReviewNeedsCorrection { get; set; }
     public long? LatencyMs { get; set; }
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }

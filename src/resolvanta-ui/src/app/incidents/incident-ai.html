@@ -16,7 +16,7 @@
       @case ('Sent') { <p class="notice">Respuesta revisada y publicada.</p> }
       @case ('AutoSent') { <p class="notice">Respuesta automática publicada. Pendiente de revisión de soporte.</p> }
       @case ('Reviewed') {
-        <p class="notice">Respuesta automática revisada{{ current.reviewedAt ? ' · ' + (current.reviewedAt | date: 'dd/MM/yyyy HH:mm') : '' }}.</p>
+        <p class="notice">Respuesta automática revisada{{ current.reviewNeedsCorrection === true ? ' · requiere corrección' : current.reviewNeedsCorrection === false ? ' · conforme' : '' }}{{ current.reviewedAt ? ' · ' + (current.reviewedAt | date: 'dd/MM/yyyy HH:mm') : '' }}.</p>
       }
     }
     @if (current.summary) {
@@ -50,7 +50,10 @@
       </form>
     }
     @if (current.status === 'AutoSent') {
-      <button class="button secondary" type="button" [disabled]="busy()" (click)="act('revisar')">Marcar como revisada</button>
+      <div class="actions">
+        <button class="button" type="button" [disabled]="busy()" (click)="act('revisar')">Conforme</button>
+        <button class="button secondary" type="button" [disabled]="busy()" (click)="act('revisar', true)">Requiere corrección</button>
+      </div>
     }
     @if (canGenerate()) {
       <button class="button secondary" type="button" [disabled]="busy()" (click)="act('generar')">

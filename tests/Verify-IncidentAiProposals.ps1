@@ -30,6 +30,9 @@ function Verify-IncidentAiProposals([hashtable]$Fixture) {
     $internal = Publish-TestArticle $base $technician @{
         title = 'Higrómetro interno'; body = 'Contenido reservado solo para personal'; audience = 'Internal'
     }
+    $emptyReport = Send-Request $base '/api/incidencias/ia/evaluacion' $technician 200
+    if (@($emptyReport.models).Count -ne 0) { throw 'El informe insinuó datos de evaluación anteriores a la primera propuesta.' }
+    $acceptedCase = Send-Request $base '/api/incidencias' $client 201 @{ title = 'Higrómetro'; description = 'higrómetro' }
     $manualCase = Send-Request $base '/api/incidencias' $client 201 @{ title = 'Higrómetro complejo'; description = 'higrómetro' }
     $discardCase = Send-Request $base '/api/incidencias' $client 201 @{ title = 'Higrómetro'; description = 'higrómetro' }
     $noSource = Send-Request $base '/api/incidencias' $client 201 @{ title = 'Pseudolepturus'; description = 'glossolalia' }
@@ -74,9 +77,15 @@ function Verify-IncidentAiProposals([hashtable]$Fixture) {
             throw 'La respuesta revisada perdió el texto o la cita.'
         }
         Wait-TestAiProposal $enabled $manual $technician 'Sent' | Out-Null
+        $accepted = "/api/incidencias/$($acceptedCase.id)/ia/propuesta"
+        Send-Request $enabled "$accepted/generar" $technician 202 @{} | Out-Null
+        $unchanged = Wait-TestAiProposal $enabled $accepted $technician 'Ready'
+        Send-Request $enabled "$accepted/enviar" $technician 204 @{ version = $unchanged.version; body = $unchanged.draft }
 
         $discard = "/api/incidencias/$($discardCase.id)/ia/propuesta"
         Send-Request $enabled "$discard/generar" $technician 202 @{} | Out-Null
+        $discarded = Wait-TestAiProposal $enabled $discard $technician 'Ready'
+        Send-Request $enabled "$discard/generar" $technician 202 @{ version = $discarded.version } | Out-Null
         $discarded = Wait-TestAiProposal $enabled $discard $technician 'Ready'
         Send-Request $enabled "$discard/descartar" $technician 204 @{ version = $discarded.version }
         Wait-TestAiProposal $enabled $discard $technician 'Discarded' | Out-Null
@@ -101,10 +110,14 @@ function Verify-IncidentAiProposals([hashtable]$Fixture) {
 
         Stop-Process -Id $manualProcess.Id
         $manualProcess.WaitForExit()
+        $claim = [Guid]::NewGuid()
         Invoke-TestSql @"
-insert into resolvanta."IncidentAiProposals" ("IncidentId", "Status", "Automatic", "UpdatedAt", "ClaimId")
-values ('$($recoverCase.id)', 'Running', false, now() - interval '3 minutes', '$([Guid]::NewGuid())');
+insert into resolvanta."AiProposalAttempts" ("Id", "IncidentId", "Provider", "Model", "StartedAt", "Outcome")
+values ('$claim', '$($recoverCase.id)', 'OpenAI', 'resolvanta-otro-modelo', now() - interval '3 minutes', 'Running');
+insert into resolvanta."IncidentAiProposals" ("IncidentId", "Status", "Automatic", "UpdatedAt", "ClaimId", "CurrentAttemptId")
+values ('$($recoverCase.id)', 'Running', false, now() - interval '3 minutes', '$claim', '$claim');
 "@ | Out-Null
+        Set-TestEnvironment 'Ai__Model' 'resolvanta-otro-modelo'
         Set-TestEnvironment 'Ai__AutoReplyEnabled' 'true'
         $enabled = Start-Api 'proposal-auto' '1.00:00:00' '01:00:00' '08:00:00'
         Wait-TestAiProposal $enabled "/api/incidencias/$($recoverCase.id)/ia/propuesta" $technician 'Ready' | Out-Null
@@ -133,6 +146,21 @@ values ('$($recoverCase.id)', 'Running', false, now() - interval '3 minutes', '$
                 throw 'El flujo directo publicó un caso complejo o insuficiente.'
             }
         }
+
+        $corrected = Send-Request $enabled '/api/incidencias' $client 201 @{ title = 'Higrómetro sencillo'; description = 'higrómetro' }
+        $correctedPath = "/api/incidencias/$($corrected.id)/ia/propuesta"
+        $toCorrect = Wait-TestAiProposal $enabled $correctedPath $technician 'AutoSent'
+        Send-Request $enabled "$correctedPath/revisar" $technician 204 @{ version = $toCorrect.version; needsCorrection = $true }
+        $decision = Wait-TestAiProposal $enabled $correctedPath $technician 'Reviewed'
+        if (!$decision.reviewNeedsCorrection) { throw 'La revisión automática perdió la necesidad de corrección.' }
+
+        $pending = Send-Request $enabled '/api/incidencias' $client 201 @{ title = 'Higrómetro sencillo'; description = 'higrómetro' }
+        Wait-TestAiProposal $enabled "/api/incidencias/$($pending.id)/ia/propuesta" $technician 'AutoSent' | Out-Null
+
+        $partial = Send-Request $enabled '/api/incidencias' $client 201 @{ title = 'Higrómetro complejo sinconsumo'; description = 'higrómetro' }
+        Wait-TestAiProposal $enabled "/api/incidencias/$($partial.id)/ia/propuesta" $technician 'Ready' | Out-Null
+
+        Verify-AiEvaluation $enabled $Fixture $noSource.id
 
         $payloads = @(Get-Content -LiteralPath $captured | ForEach-Object { $_ | ConvertFrom-Json })
         foreach ($payload in $payloads) {

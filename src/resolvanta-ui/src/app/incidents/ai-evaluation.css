@@ -1,0 +1,8 @@
+.period { margin-bottom: .65rem; }
+.evaluation { display: grid; gap: .9rem; margin-bottom: .8rem; overflow-wrap: anywhere; }
+.evaluation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .9rem 1.15rem; }
+.evaluation dl { display: grid; margin: .35rem 0 0; }
+.evaluation dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .5rem; border-bottom: 1px solid var(--border); padding-block: .3rem; }
+.evaluation dt { color: var(--muted); font-size: .9rem; }
+.evaluation dd { margin: 0; font-weight: 650; }
+.button[aria-pressed='true'] { background: var(--primary); color: #fff; }

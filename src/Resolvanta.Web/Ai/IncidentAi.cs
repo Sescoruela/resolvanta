@@ -30,6 +30,7 @@ internal static class IncidentAi
         group.MapPost("/{id:guid}/ia/comprobar-fuentes", CheckAsync)
             .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Technician));
         group.MapProposals();
+        group.MapAiEvaluation();
     }
 
     private static async Task<IResult> CheckAsync(Guid id, HttpContext http, ClaimsPrincipal principal,

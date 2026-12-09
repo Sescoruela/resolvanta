@@ -19,6 +19,7 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
     public DbSet<IncidentRelation> IncidentRelations => Set<IncidentRelation>();
     public DbSet<IncidentNotification> IncidentNotifications => Set<IncidentNotification>();
     public DbSet<IncidentAiProposal> IncidentAiProposals => Set<IncidentAiProposal>();
+    public DbSet<AiProposalAttempt> AiProposalAttempts => Set<AiProposalAttempt>();
     public DbSet<Article> Articles => Set<Article>();
     public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
     public DbSet<IncidentArticleLink> IncidentArticleLinks => Set<IncidentArticleLink>();
@@ -146,6 +147,18 @@ internal sealed class ResolvantaDbContext(DbContextOptions<ResolvantaDbContext> 
         proposals.HasOne<IncidentComment>().WithMany().HasForeignKey(item => item.ReplyCommentId)
             .OnDelete(DeleteBehavior.Restrict);
         proposals.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.ReviewedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        proposals.HasOne<AiProposalAttempt>().WithMany().HasForeignKey(item => item.CurrentAttemptId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var attempts = modelBuilder.Entity<AiProposalAttempt>();
+        attempts.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(16);
+        attempts.Property(item => item.Decision).HasConversion<string>().HasMaxLength(24);
+        attempts.Property(item => item.Provider).HasMaxLength(40);
+        attempts.Property(item => item.Model).HasMaxLength(200);
+        attempts.HasIndex(item => item.StartedAt);
+        attempts.HasOne<Incident>().WithMany().HasForeignKey(item => item.IncidentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         users.HasData(new ApplicationUser

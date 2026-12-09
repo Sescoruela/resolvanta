@@ -33,6 +33,7 @@ export const routes: Routes = [
           { path: ':articleId', loadComponent: () => import('./knowledge/article-reader').then((m) => m.ArticleReader) },
         ],
       },
+      { path: 'evaluacion-ia', loadComponent: () => import('./incidents/ai-evaluation').then((m) => m.AiEvaluation) },
       { path: ':id', loadComponent: () => import('./incidents/incident-detail').then((m) => m.IncidentDetail) },
     ],
   },

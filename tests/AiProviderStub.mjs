@@ -34,7 +34,7 @@ const server = createServer(async (request, response) => {
       { type: 'reasoning' },
       { type: 'message', content: [{ type: 'output_text', text: generated }] },
     ],
-    usage: { input_tokens: 80, output_tokens: 12 },
+    usage: title.includes('sinconsumo') ? { input_tokens: 80 } : { input_tokens: 80, output_tokens: 12 },
   }));
 });
 

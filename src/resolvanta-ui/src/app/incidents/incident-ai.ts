@@ -67,14 +67,16 @@ export class IncidentAi implements OnChanges {
       !['Queued', 'Running', 'Sent', 'AutoSent', 'Reviewed'].includes(proposal);
   }
 
-  protected async act(operation: 'generar' | 'enviar' | 'descartar' | 'revisar') {
+  protected async act(operation: 'generar' | 'enviar' | 'descartar' | 'revisar', needsCorrection = false) {
     if (this.busy()) return;
     const id = this.active;
     const version = this.proposal()?.version ?? null;
     this.error.set('');
     this.busy.set(true);
     try {
-      await this.api.proposalAction(id, operation, operation === 'enviar' ? { version, body: this.draft.trim() } : { version });
+      const payload = operation === 'enviar' ? { version, body: this.draft.trim() }
+        : operation === 'revisar' ? { version, needsCorrection } : { version };
+      await this.api.proposalAction(id, operation, payload);
       if (id === this.active) await this.load();
     } catch (error) {
       if (id === this.active) await this.showError(error, 'No se pudo guardar la acción.');

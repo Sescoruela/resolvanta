@@ -1,0 +1,62 @@
+<header class="page-head">
+  <h1>Evaluación de IA</h1>
+  @if (session.technician()) {
+    <div class="actions" aria-label="Periodo">
+      <button class="button secondary" type="button" [attr.aria-pressed]="period() === 7" (click)="load(7)">7 días</button>
+      <button class="button secondary" type="button" [attr.aria-pressed]="period() === 30" (click)="load(30)">30 días</button>
+    </div>
+  }
+</header>
+@if (!session.technician()) {
+  <p class="notice notice-error">Solo soporte puede consultar la evaluación.</p>
+}
+@if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+@if (loading()) { <p class="loading" role="status">Cargando evaluación…</p> }
+@if (report(); as data) {
+  <p class="muted period">{{ data.since | date: 'dd/MM/yyyy' }} – {{ data.until | date: 'dd/MM/yyyy' }}</p>
+  @for (row of data.models; track row.provider + '/' + row.model) {
+    <section class="panel evaluation">
+      <div>
+        <h2>{{ row.model }}</h2>
+        <p class="muted">{{ row.provider }} · {{ row.attempts }} {{ row.attempts === 1 ? 'intento' : 'intentos' }}</p>
+      </div>
+      <div class="evaluation-grid">
+        <div>
+          <h3>Resultados</h3>
+          <dl>
+            <div><dt>Con borrador</dt><dd>{{ row.outcomes.ready }}</dd></div>
+            <div><dt>Sin respaldo</dt><dd>{{ row.outcomes.noSources }}</dd></div>
+            <div><dt>Fallidos</dt><dd>{{ row.outcomes.failed }}</dd></div>
+            <div><dt>Interrumpidos</dt><dd>{{ row.outcomes.interrupted }}</dd></div>
+            <div><dt>En curso</dt><dd>{{ row.outcomes.running }}</dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3>Revisión de soporte</h3>
+          <dl>
+            <div><dt>Aceptados tal cual</dt><dd>{{ row.reviews.manualAccepted }}</dd></div>
+            <div><dt>Editados y enviados</dt><dd>{{ row.reviews.manualCorrected }}</dd></div>
+            <div><dt>Descartados</dt><dd>{{ row.reviews.discarded }}</dd></div>
+            <div><dt>Regenerados</dt><dd>{{ row.reviews.superseded }}</dd></div>
+            <div><dt>Automáticos pendientes</dt><dd>{{ row.reviews.autoPending }}</dd></div>
+            <div><dt>Automáticos conformes</dt><dd>{{ row.reviews.autoAccepted }}</dd></div>
+            <div><dt>Automáticos marcados para corrección</dt><dd>{{ row.reviews.autoNeedsCorrection }}</dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3>Latencia y consumo</h3>
+          <dl>
+            <div><dt>Latencia media</dt><dd>{{ row.latency.averageMs === null ? 'Sin datos' : (row.latency.averageMs | number: '1.0-0') + ' ms' }}</dd></div>
+            <div><dt>Intentos con latencia</dt><dd>{{ row.latency.samples }}</dd></div>
+            <div><dt>Tokens de entrada</dt><dd>{{ row.input.tokens === null ? 'Sin datos' : (row.input.tokens | number) }}</dd></div>
+            <div><dt>Intentos con tokens de entrada</dt><dd>{{ row.input.samples }}</dd></div>
+            <div><dt>Tokens de salida</dt><dd>{{ row.output.tokens === null ? 'Sin datos' : (row.output.tokens | number) }}</dd></div>
+            <div><dt>Intentos con tokens de salida</dt><dd>{{ row.output.samples }}</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+  } @empty {
+    <p class="empty">Todavía no hay intentos registrados en este periodo.</p>
+  }
+}

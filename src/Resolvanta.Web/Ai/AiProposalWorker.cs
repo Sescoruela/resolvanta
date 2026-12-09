@@ -44,17 +44,27 @@ internal sealed class AiProposalProcessor(ResolvantaDbContext db, AiSourceContex
         if (proposal is null)
             return;
 
+        if (proposal.Status == ProposalStatus.Running && proposal.CurrentAttemptId is Guid previousId &&
+            await db.AiProposalAttempts.FindAsync([previousId], cancellationToken) is { Outcome: AiAttemptOutcome.Running } previous)
+            previous.Outcome = AiAttemptOutcome.Interrupted;
+
         var claim = Guid.NewGuid();
         var id = proposal.IncidentId;
+        db.AiProposalAttempts.Add(new AiProposalAttempt
+        {
+            Id = claim, IncidentId = id, StartedAt = now, Provider = "OpenAI", Model = options.Model!,
+            Outcome = AiAttemptOutcome.Running
+        });
         proposal.Status = ProposalStatus.Running;
         proposal.ClaimId = claim;
+        proposal.CurrentAttemptId = claim;
         proposal.UpdatedAt = now;
         if (!await SaveAsync(cancellationToken))
             return;
 
         db.ChangeTracker.Clear();
-        var snapshot = await db.Incidents.AsNoTracking().SingleAsync(item => item.Id == id, cancellationToken);
         var timer = Stopwatch.StartNew();
+        var snapshot = await db.Incidents.AsNoTracking().SingleAsync(item => item.Id == id, cancellationToken);
         var context = provider.IsAvailable && IncidentConversation.CanWrite(snapshot)
             ? await sources.PrepareAsync(snapshot, cancellationToken) : null;
         var result = context is { Sources.Length: > 0 }
@@ -65,6 +75,7 @@ internal sealed class AiProposalProcessor(ResolvantaDbContext db, AiSourceContex
         if (current is null)
             return;
 
+        var attempt = await db.AiProposalAttempts.SingleAsync(item => item.Id == claim, cancellationToken);
         current.UpdatedAt = clock.GetUtcNow();
         current.ClaimId = null;
         current.IncidentVersion = snapshot.Version;
@@ -79,15 +90,16 @@ internal sealed class AiProposalProcessor(ResolvantaDbContext db, AiSourceContex
             else if (Parse(result?.Text, context.Sources.Length) is { } draft)
             {
                 Store(current, draft, context.Sources);
-                if (await TryAutoSendAsync(current, claim, draft, cancellationToken))
+                if (await TryAutoSendAsync(current, claim, attempt, draft, cancellationToken))
                     return;
             }
         }
 
+        attempt.Complete(current);
         await SaveAsync(cancellationToken);
     }
 
-    private async Task<bool> TryAutoSendAsync(IncidentAiProposal proposal, Guid claim, GeneratedDraft draft,
+    private async Task<bool> TryAutoSendAsync(IncidentAiProposal proposal, Guid claim, AiProposalAttempt attempt, GeneratedDraft draft,
         CancellationToken cancellationToken)
     {
         if (!options.AutoReplyEnabled || !proposal.Automatic || proposal.Status != ProposalStatus.Ready ||
@@ -110,6 +122,7 @@ internal sealed class AiProposalProcessor(ResolvantaDbContext db, AiSourceContex
             revisions[0].AutoReply!, false, proposal.UpdatedAt, automated: true, sourceData: proposal.Sources);
         proposal.Status = ProposalStatus.AutoSent;
         proposal.ReplyCommentId = comment.Id;
+        attempt.Complete(proposal);
         var journal = IncidentConversation.PrepareCommentEvent(db, comment, incident.RequesterId);
         if (!await IncidentChanges.TrySaveAsync(db, incident, journal, cancellationToken))
         {
@@ -126,6 +139,8 @@ internal sealed class AiProposalProcessor(ResolvantaDbContext db, AiSourceContex
                 latest.LatencyMs = proposal.LatencyMs;
                 latest.InputTokens = proposal.InputTokens;
                 latest.OutputTokens = proposal.OutputTokens;
+                var retained = await db.AiProposalAttempts.FindAsync([claim], cancellationToken);
+                retained?.Complete(latest);
                 await SaveAsync(cancellationToken);
             }
         }

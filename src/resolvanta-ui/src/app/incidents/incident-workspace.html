@@ -14,6 +14,9 @@
           @if (session.unreadNotifications(); as unread) { <span>({{ unread }} sin leer)</span> }
         </a>
         <a routerLink="/incidencias/conocimiento" routerLinkActive="current">Conocimiento</a>
+        @if (session.technician()) {
+          <a routerLink="/incidencias/evaluacion-ia" routerLinkActive="current">Evaluación de IA</a>
+        }
         <a routerLink="/cuenta">Mi cuenta</a>
       </nav>
       <div class="rail-account">

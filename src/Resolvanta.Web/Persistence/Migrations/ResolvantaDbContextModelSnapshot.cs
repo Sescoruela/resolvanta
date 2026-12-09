@@ -183,6 +183,55 @@ namespace Resolvanta.Web.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", "resolvanta");
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Ai.AiProposalAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Decision")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("LatencyMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IncidentId");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("AiProposalAttempts", "resolvanta");
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Ai.IncidentAiProposal", b =>
                 {
                     b.Property<Guid>("IncidentId")
@@ -192,6 +241,9 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CurrentAttemptId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Draft")
@@ -216,6 +268,9 @@ namespace Resolvanta.Web.Persistence.Migrations
 
                     b.Property<Guid?>("ReplyCommentId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool?>("ReviewNeedsCorrection")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("ReviewedAt")
                         .HasColumnType("timestamp with time zone");
@@ -250,6 +305,8 @@ namespace Resolvanta.Web.Persistence.Migrations
 
                     b.HasKey("IncidentId")
                         .HasName("PK_IncidentAiProposals");
+
+                    b.HasIndex("CurrentAttemptId");
 
                     b.HasIndex("ReplyCommentId");
 
@@ -848,8 +905,22 @@ namespace Resolvanta.Web.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Resolvanta.Web.Ai.AiProposalAttempt", b =>
+                {
+                    b.HasOne("Resolvanta.Web.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Resolvanta.Web.Ai.IncidentAiProposal", b =>
                 {
+                    b.HasOne("Resolvanta.Web.Ai.AiProposalAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentAttemptId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Resolvanta.Web.Incidents.Incident", null)
                         .WithOne()
                         .HasForeignKey("Resolvanta.Web.Ai.IncidentAiProposal", "IncidentId")
